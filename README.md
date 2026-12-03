@@ -1,6 +1,6 @@
 # PWT Studio
 
-Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names and select the point at which the scoreboard should start. Studio creates a 600 × 180 H.264 MP4 that you can place over your padel footage in a video editor. Score files are processed on your device.
+Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names and trim the timeline, or sync it to a local video. Studio creates a 600 × 180 or 1200 × 360 H.264 MP4 that you can place over your padel footage in a video editor. Score files are processed on your device.
 
 ![Studio showing the example match after the first point, with Team A leading 15–0](docs/studio-preview.png)
 
@@ -40,7 +40,7 @@ The standalone pages and the PadelWear website can use the same editor. Import
 `src/components/StudioEditor.astro` inside the host layout and pass its
 `language`. The optional `exampleHref` links to an example served by the host.
 The host build must resolve the locked Mediabunny dependency and include its
-license notices.
+license notices. Set the optional CSS property `--studio-court-image` on the host layout to customize the example background.
 
 ## Branches and releases
 

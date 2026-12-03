@@ -1,139 +1,373 @@
-import { durationText, elapsed, parseVideoScore, pointLabel, recordedMs, scoreAt, setsText, type VideoScore } from './videoScore';
-import { drawBoard, panelHeight, panelWidth } from './videoScoreBoard';
+import demo from '../../examples/video_score_v1.json?raw';
+import {
+  adjacentPointTime, clipEndMs, durationText, elapsed, parseVideoScore, pointLabel,
+  recordedMs, scoreAt, scoreIndexAtTime, setsText, type Board, type ClipRange, type VideoScore,
+} from './videoScore';
+import { readScoreLink } from './videoScoreLink';
+import { drawBoard } from './videoScoreBoard';
 import { canEncodeScoreMp4, renderScoreMp4 } from './videoScoreMp4';
+
+const maxScoreBytes = 8 * 1024 * 1024;
 
 export function initStudio() {
   const root = document.querySelector<HTMLElement>('#score-studio')!;
   const labels = root.dataset;
-  const $ = <T extends Element>(selector: string) => root.querySelector<T>(selector)!;
-  const file = $<HTMLInputElement>('#score-file');
-  const fileName = $<HTMLElement>('#file-name');
-  const fileStatus = $<HTMLElement>('#file-status');
-  const summary = $<HTMLElement>('#score-summary');
+  const $ = <T extends HTMLElement>(id: string) => root.querySelector<T>('#' + id)!;
+  const file = $<HTMLInputElement>('score-file');
+  const fileName = $('file-name');
+  const fileStatus = $('file-status');
+  const summary = $('score-summary');
+  const example = $('score-example');
+  const tryDemo = $<HTMLButtonElement>('try-demo');
   const steps = [...root.querySelectorAll<HTMLElement>('[data-needs-file]')];
-  const canvas = $<HTMLCanvasElement>('canvas');
-  canvas.width = panelWidth;
-  canvas.height = panelHeight;
+  const canvas = $<HTMLCanvasElement>('score-board');
   const names = [...root.querySelectorAll<HTMLInputElement>('.team-name')];
-  const point = $<HTMLInputElement>('#score-point');
-  const previous = $<HTMLButtonElement>('#previous-point');
-  const next = $<HTMLButtonElement>('#next-point');
-  const time = $<HTMLOutputElement>('#score-time');
-  const description = $<HTMLOutputElement>('#score-description');
-  const generate = $<HTMLButtonElement>('#generate');
-  const download = $<HTMLAnchorElement>('#download');
-  const status = $<HTMLElement>('#studio-status');
-  const editHelp = $<HTMLElement>('#edit-help');
+  const playhead = $<HTMLInputElement>('playhead');
+  const previous = $<HTMLButtonElement>('previous-point');
+  const next = $<HTMLButtonElement>('next-point');
+  const trim = $<HTMLFieldSetElement>('trim');
+  const start = $<HTMLInputElement>('trim-start');
+  const end = $<HTMLInputElement>('trim-end');
+  const time = $<HTMLOutputElement>('score-time');
+  const clipFile = $<HTMLInputElement>('clip-file');
+  const video = $<HTMLVideoElement>('clip-video');
+  const clipControls = $('clip-controls');
+  const align = $<HTMLButtonElement>('align-clip');
+  const removeClip = $<HTMLButtonElement>('remove-clip');
+  const clipStatus = $('clip-status');
+  const scale = $<HTMLSelectElement>('export-scale');
+  const duration = $<HTMLOutputElement>('export-duration');
+  const generate = $<HTMLButtonElement>('generate');
+  const download = $<HTMLAnchorElement>('download');
+  const share = $<HTMLButtonElement>('share-video');
+  const status = $('studio-status');
+  const editHelp = $('edit-help');
   const language = document.documentElement.lang;
   const boardLabels = { set: labels.set!.toLocaleUpperCase(language), points: labels.shortPoints! };
   const singlePoint = labels.point!.toLocaleLowerCase(language);
+  const decimal = new Intl.NumberFormat(language).formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.';
+  const sizeText = (bytes: number) => {
+    const [divisor, unit] = bytes < 1e6 ? [1e3, 'kilobyte'] : [1e6, 'megabyte'];
+    return new Intl.NumberFormat(language, { style: 'unit', unit, maximumFractionDigits: 1 }).format(Math.max(0.1, bytes / divisor));
+  };
+  const controls = [file, tryDemo, ...names, playhead, previous, next, start, end, clipFile, removeClip, align, scale];
+
   let match: VideoScore | undefined;
   let revision = 0;
-  const teamNames = () => names.map(n => n.value.trim() || n.placeholder);
-  const setStatus = (element: HTMLElement, text: string, error = false) => {
-    element.textContent = text;
+  let matchTime = 0;
+  let matchTrim: ClipRange = { startMs: 0, endMs: 0 };
+  let videoTrim: ClipRange = { startMs: 0, endMs: 0 };
+  let videoUrl: string | undefined;
+  let offsetMs: number | undefined;
+  let canEncode: boolean | undefined;
+  let exporting = false;
+  let exportFile: File | undefined;
+
+  const teamNames = () => names.map(name => name.value.trim() || name.placeholder);
+  const setStatus = (element: HTMLElement, message: string, error = false) => {
+    element.textContent = message;
     element.classList.toggle('error', error);
   };
 
-  // Check once on load so an unsupported browser is told before any typing.
-  const supported = canEncodeScoreMp4();
-  supported.then(ok => {
-    if (ok) return;
-    generate.disabled = true;
-    setStatus(fileStatus, labels.unsupported!, true);
-  });
-
-  function resetDownload() {
+  function resetExport() {
     if (download.href) URL.revokeObjectURL(download.href);
     download.removeAttribute('href');
-    download.hidden = editHelp.hidden = true;
+    exportFile = undefined;
+    share.hidden = download.hidden = editHelp.hidden = true;
     generate.hidden = false;
     setStatus(status, '');
   }
 
-  function preview() {
+  // Trim handles use the local clock of the match or the synced video.
+  // Only the renderer needs their positions on the recorded match clock.
+  function range(): ClipRange | undefined {
     if (!match) return;
-    const index = Number(point.value);
-    const { atMs, state, point: p } = scoreAt(match, index);
+    if (!videoUrl) return matchTrim;
+    if (offsetMs !== undefined) {
+      return { startMs: offsetMs + videoTrim.startMs, endMs: offsetMs + videoTrim.endMs };
+    }
+  }
+
+  function timecode(ms: number) {
+    const fraction = ms % 1000;
+    if (!fraction) return elapsed(ms);
+    const digits = String(fraction).padStart(3, '0').replace(/0+$/, '');
+    return elapsed(ms) + decimal + digits;
+  }
+
+  function updateExport() {
+    const clip = range();
+    const length = clip ? clip.endMs - clip.startMs : 0;
+    duration.value = length > 0 ? labels.duration + ' · ' + timecode(length) : '';
+    generate.disabled = exporting || !canEncode || length <= 0;
+  }
+
+  canEncodeScoreMp4().then(supported => {
+    canEncode = supported;
+    if (!supported) setStatus(status, labels.unsupported!, true);
+    updateExport();
+  });
+
+  function scoreText(state: Board) {
+    const set = state.sets.length;
+    return [
+      labels.set + ' ' + set,
+      state.sets.at(-1)!.join('–'),
+      state.points === null ? labels.finished : undefined,
+      state.tieBreak ? labels.tieBreak : state.decidingPoint ? labels.deciding : undefined,
+      state.points === null ? undefined : [pointLabel(state, 0), pointLabel(state, 1)].join('–'),
+    ].filter(Boolean).join(' · ');
+  }
+
+  function timelineEnd() {
+    return offsetMs === undefined ? clipEndMs(match!) : Math.round(video.duration * 1000);
+  }
+
+  function adjacentTime(localMs: number, direction: -1 | 1) {
+    const offset = offsetMs ?? 0;
+    const at = adjacentPointTime(match!, localMs + offset, direction);
+    if (at !== undefined && at >= offset && at - offset <= timelineEnd()) return at - offset;
+  }
+
+  function showPosition(localMs: number) {
+    if (!match) return;
+    const index = scoreIndexAtTime(match, localMs + (offsetMs ?? 0));
+    const { state } = scoreAt(match, index);
+    playhead.value = String(localMs);
+    previous.disabled = exporting || adjacentTime(localMs, -1) === undefined;
+    next.disabled = exporting || adjacentTime(localMs, 1) === undefined;
+    time.value = [timecode(localMs), localMs + (offsetMs ?? 0) === 0 ? labels.initial : undefined, scoreText(state)].filter(Boolean).join(' · ');
+    playhead.setAttribute('aria-valuetext', time.value);
     const teams = teamNames();
-    drawBoard(canvas, state, teams, boardLabels);
-    previous.disabled = index <= 0;
-    next.disabled = index >= match.points.length;
-    time.value = (p ? `${labels.point} ${index} · ${labels.wonBy} ${teams[p.winner === 'A' ? 0 : 1]}` : labels.initial) +
-      ' · ' + elapsed(atMs);
-    point.setAttribute('aria-valuetext', time.value);
     const pointsHeading = state.tieBreak ? labels.tieBreak : state.decidingPoint ? labels.deciding : labels.points;
-    description.value = teams.map((name, i) => [
+    $<HTMLOutputElement>('score-description').value = teams.map((name, i) => [
       name, ...state.sets.map((set, index) => `${labels.set} ${index + 1} · ${set[i]}`),
       ...(state.points ? [`${pointsHeading} · ${pointLabel(state, i)}`] : []),
     ].join(', ')).join(' / ');
+    drawBoard(canvas, state, teams, boardLabels);
   }
 
-  function showSummary(value: VideoScore) {
-    const final = scoreAt(value, value.points.length).state;
-    const length = recordedMs(value);
-    summary.textContent = [
-      setsText(final),
-      length === null ? null : durationText(length),
-      `${value.points.length} ${value.points.length === 1 ? singlePoint : labels.points}`,
-    ].filter(Boolean).join(' · ');
-    summary.hidden = false;
+  function seek(localMs: number) {
+    if (offsetMs === undefined) {
+      matchTime = localMs;
+    } else {
+      video.pause();
+      video.currentTime = localMs / 1000;
+    }
+    showPosition(localMs);
   }
 
-  file.addEventListener('change', async () => {
+  function showTrim() {
+    const selected = offsetMs === undefined ? matchTrim : videoTrim;
+    const total = timelineEnd();
+    start.max = end.max = String(total);
+    start.value = String(selected.startMs);
+    end.value = String(selected.endMs);
+    start.setAttribute('aria-valuemax', String(selected.endMs - 1));
+    end.setAttribute('aria-valuemin', String(selected.startMs + 1));
+    for (const [control, id] of [[start, 'start-time'], [end, 'end-time']] as const) {
+      const stamp = timecode(control.valueAsNumber);
+      $(id).textContent = stamp;
+      control.setAttribute('aria-valuetext', stamp);
+    }
+    trim.style.setProperty('--before', (100 * selected.startMs / total) + '%');
+    trim.style.setProperty('--after', (100 * (total - selected.endMs) / total) + '%');
+  }
+
+  function refresh() {
+    if (!match) return;
+    const synced = offsetMs !== undefined;
+    $('match-position').hidden = synced;
+    $('video-position').hidden = !synced;
+    playhead.setAttribute('aria-labelledby', synced ? 'video-position' : 'match-position');
+    playhead.max = String(timelineEnd());
+    showPosition(synced ? Math.round(video.currentTime * 1000) : matchTime);
+    trim.hidden = Boolean(videoUrl) && !synced;
+    if (!trim.hidden) showTrim();
+    align.disabled = video.hidden;
+    $('align-label').hidden = $('sync-hint').hidden = synced;
+    $('realign-label').hidden = !synced;
+    if (canEncode === false) setStatus(status, labels.unsupported!, true);
+    updateExport();
+  }
+
+  function resetClip() {
+    video.pause();
+    video.removeAttribute('src');
+    if (videoUrl) {
+      video.load();
+      URL.revokeObjectURL(videoUrl);
+    }
+    videoUrl = offsetMs = undefined;
+    video.hidden = clipControls.hidden = true;
+    setStatus(clipStatus, '');
+  }
+
+  async function importScore(name: string, data: Promise<string> | string) {
     const current = ++revision;
     match = undefined;
     steps.forEach(step => step.hidden = true);
+    example.hidden = false;
     summary.hidden = true;
-    resetDownload();
-    if (fileStatus.textContent !== labels.unsupported) setStatus(fileStatus, '');
-    const input = file.files?.[0];
-    fileName.textContent = input?.name ?? labels.noFile!;
-    if (!input) return;
+    fileName.textContent = name;
+    setStatus(fileStatus, '');
+    resetExport();
+    resetClip();
+    clipFile.value = '';
     try {
-      if (input.size > 8 * 1024 * 1024) throw new Error('size');
-      const parsed = parseVideoScore(await input.text());
+      const parsed = parseVideoScore(await data);
       if (current !== revision) return;
       match = parsed;
-      point.max = String(match.points.length);
-      point.disabled = !match.points.length;
-      point.value = '0';
-      showSummary(match);
+      const final = scoreAt(parsed, parsed.points.length).state;
+      const length = recordedMs(parsed);
+      summary.textContent = ' · ' + [
+        setsText(final),
+        length === null ? null : durationText(length),
+        parsed.points.length + ' ' + (parsed.points.length === 1 ? singlePoint : labels.points),
+      ].filter(Boolean).join(' · ');
+      matchTime = 0;
+      matchTrim = { startMs: 0, endMs: clipEndMs(parsed) };
+      for (const field of names) field.value = '';
+      example.hidden = true;
+      summary.hidden = false;
       steps.forEach(step => step.hidden = false);
-      preview();
-    } catch { if (current === revision) setStatus(fileStatus, labels.invalid!, true); }
+      refresh();
+    } catch {
+      if (current !== revision) return;
+      setStatus(fileStatus, name === labels.app ? labels.linkInvalid! : labels.invalid!, true);
+    }
+  }
+
+  file.addEventListener('change', () => {
+    const input = file.files?.[0];
+    if (!input) return;
+    file.value = '';
+    void importScore(input.name, input.size <= maxScoreBytes ? input.text() : '');
   });
-  for (const name of names) name.addEventListener('input', () => { resetDownload(); preview(); });
-  const move = (value: number) => {
-    point.value = String(value);
-    resetDownload();
-    preview();
-  };
-  point.addEventListener('input', () => move(Number(point.value)));
-  previous.addEventListener('click', () => move(Number(point.value) - 1));
-  next.addEventListener('click', () => move(Number(point.value) + 1));
+  tryDemo.hidden = false;
+  tryDemo.addEventListener('click', () => void importScore(labels.demo!, demo));
+  function importFragment() {
+    const fragment = location.hash;
+    if (!fragment.startsWith('#score-')) return;
+    history.replaceState(history.state, '', location.pathname + location.search);
+    void importScore(labels.app!, readScoreLink(fragment));
+  }
+  window.addEventListener('hashchange', importFragment);
+  importFragment();
+
+  for (const name of names) name.addEventListener('input', () => { resetExport(); refresh(); });
+  playhead.addEventListener('input', () => seek(playhead.valueAsNumber));
+  for (const [button, direction] of [[previous, -1], [next, 1]] as const) {
+    button.addEventListener('click', () => {
+      const target = adjacentTime(playhead.valueAsNumber, direction);
+      if (target !== undefined) seek(target);
+    });
+  }
+  for (const handle of [start, end]) {
+    handle.addEventListener('input', () => {
+      const selected = offsetMs === undefined ? matchTrim : videoTrim;
+      if (handle === start) selected.startMs = Math.min(start.valueAsNumber, selected.endMs - 1);
+      else selected.endMs = Math.max(end.valueAsNumber, selected.startMs + 1);
+      seek(handle === start ? selected.startMs : selected.endMs);
+      resetExport();
+      showTrim();
+      updateExport();
+    });
+  }
+  scale.addEventListener('change', () => { resetExport(); refresh(); });
+
+  clipFile.addEventListener('change', () => {
+    const input = clipFile.files?.[0];
+    if (!input) return;
+    resetClip();
+    resetExport();
+    videoUrl = URL.createObjectURL(input);
+    video.src = videoUrl;
+    clipControls.hidden = false;
+    refresh();
+  });
+  function removeVideo(error = false) {
+    resetClip();
+    resetExport();
+    clipFile.value = '';
+    if (error) setStatus(clipStatus, labels.clipInvalid!, true);
+    refresh();
+  }
+  removeClip.addEventListener('click', () => removeVideo());
+  video.addEventListener('loadedmetadata', () => {
+    if (!videoUrl) return;
+    if (!Number.isFinite(video.duration) || Math.round(video.duration * 1000) < 1) return removeVideo(true);
+    if (video.videoWidth && video.videoHeight) video.parentElement!.style.setProperty('--clip-aspect', String(video.videoWidth / video.videoHeight));
+    videoTrim = { startMs: 0, endMs: Math.round(video.duration * 1000) };
+    video.hidden = false;
+    refresh();
+  });
+  video.addEventListener('error', () => { if (videoUrl) removeVideo(true); });
+  for (const event of ['timeupdate', 'seeked']) video.addEventListener(event, () => {
+    if (offsetMs !== undefined) showPosition(Math.round(video.currentTime * 1000));
+  });
+  align.addEventListener('click', () => {
+    if (!match) return;
+    video.pause();
+    const videoTime = Math.round(video.currentTime * 1000);
+    if (offsetMs === undefined) {
+      const offset = matchTime - videoTime;
+      if (offset >= clipEndMs(match)) {
+        setStatus(clipStatus, labels.clipOutside!, true);
+        return;
+      }
+      offsetMs = offset;
+      setStatus(clipStatus, labels.clipAligned!);
+    } else {
+      matchTime = Math.max(0, Math.min(clipEndMs(match), videoTime + offsetMs));
+      offsetMs = undefined;
+      setStatus(clipStatus, '');
+    }
+    resetExport();
+    refresh();
+  });
 
   generate.addEventListener('click', async () => {
-    if (!match || generate.disabled) return;
-    const fromPoint = Number(point.value);
-    const controls = [generate, file, point, previous, next, ...names];
-    const enabled = controls.map(c => !c.disabled);
-    controls.forEach(c => c.disabled = true);
+    const clip = range();
+    if (!match || !clip || generate.disabled) return;
+    const current = revision;
+    const selectedScale = Number(scale.value);
+    const enabled = controls.map(control => !control.disabled);
+    exporting = true;
+    controls.forEach(control => control.disabled = true);
+    updateExport();
     setStatus(status, labels.working!);
     try {
-      const { blob, durationMs } = await renderScoreMp4(match, teamNames(), fromPoint, boardLabels);
-      download.href = URL.createObjectURL(blob);
-      download.download = `${labels.file}${fromPoint ? `-${singlePoint}-${fromPoint}` : ''}.mp4`;
+      const { blob, durationMs } = await renderScoreMp4(match, teamNames(), clip, boardLabels, selectedScale);
+      if (current !== revision) return;
+      const suffix = videoUrl ? '-video' : clip.startMs ? '-' + clip.startMs + 'ms' : '';
+      exportFile = new File([blob], labels.file + suffix + '.mp4', { type: 'video/mp4' });
+      download.href = URL.createObjectURL(exportFile);
+      download.download = exportFile.name;
       generate.hidden = true;
+      share.hidden = !navigator.canShare?.({ files: [exportFile] });
       download.hidden = editHelp.hidden = false;
-      const size = new Intl.NumberFormat(language, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 }).format(blob.size / 1e6);
-      setStatus(status, `${labels.ready} · ${durationText(durationMs)} · ${size}`);
-      download.focus();
-      download.click();
+      download.classList.toggle('secondary', !share.hidden);
+      $('manual-help').hidden = Boolean(videoUrl);
+      $('synced-help').hidden = !videoUrl;
+      $('overlay-start').textContent = timecode(videoTrim.startMs);
+      setStatus(status, labels.ready + ' · ' + timecode(durationMs) + ' · ' + sizeText(blob.size));
+      (share.hidden ? download : share).focus();
     } catch (error) {
-      setStatus(status, error instanceof Error && error.message === 'unsupported-avc' ? labels.unsupported! : labels.failed!, true);
+      if (current === revision) setStatus(status, error instanceof Error && error.message === 'unsupported-avc' ? labels.unsupported! : labels.failed!, true);
     } finally {
-      controls.forEach((c, i) => c.disabled = !enabled[i]);
+      exporting = false;
+      controls.forEach((control, index) => control.disabled = !enabled[index]);
+      refresh();
+    }
+  });
+
+  share.addEventListener('click', async () => {
+    if (!exportFile) return;
+    try {
+      await navigator.share({ files: [exportFile] });
+    } catch (error) {
+      if (!(error instanceof DOMException) || error.name !== 'AbortError') setStatus(status, labels.shareFailed!, true);
     }
   });
 }

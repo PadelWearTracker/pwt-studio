@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { parseVideoScore, clipEndMs, durationText, elapsed, recordedMs, scoreAt, setsText } from '../src/lib/videoScore.ts';
+import { gzipSync } from 'node:zlib';
+import { parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
+import { readScoreLink } from '../src/lib/videoScoreLink.ts';
 
 const fixture = readFileSync(new URL('../examples/video_score_v1.json', import.meta.url), 'utf8');
 test('render the shared Android export using its recorded duration and score order', () => {
@@ -37,4 +39,31 @@ test('reject unknown versions, reordered/duplicate points, partial files and inv
     change(m);
     assert.throws(() => parseVideoScore(JSON.stringify(m)));
   }
+});
+
+test('scrub between points and step to distinct changes, including from the final hold', () => {
+  const match = parseVideoScore(fixture);
+  assert.equal(scoreIndexAtTime(match, -1000), 0);
+  assert.equal(scoreIndexAtTime(match, 14999), 1);
+  assert.equal(scoreIndexAtTime(match, 15000), 2);
+  assert.equal(adjacentPointTime(match, 0, -1), undefined);
+  assert.equal(adjacentPointTime(match, 4000, -1), 0);
+  assert.equal(adjacentPointTime(match, 4000, 1), 5000);
+  assert.equal(adjacentPointTime(match, 5000, 1), 15000);
+  assert.equal(adjacentPointTime(match, 15000, -1), 5000);
+  assert.equal(adjacentPointTime(match, 30000, -1), 25000);
+  assert.equal(adjacentPointTime(match, 30000, 1), undefined);
+  match.points[2].atMs = 15000;
+  assert.equal(scoreIndexAtTime(match, 15000), 3);
+  assert.equal(adjacentPointTime(match, 15000, 1), undefined);
+  assert.equal(adjacentPointTime(match, 15000, -1), 5000);
+});
+
+test('direct score links read the same JSON and reject malformed or oversized payloads', async () => {
+  const link = data => '#score-v1=' + gzipSync(data).toString('base64url');
+  assert.equal(await readScoreLink(link(fixture)), fixture);
+  await assert.rejects(readScoreLink('#score-v2=' + gzipSync(fixture).toString('base64url')));
+  await assert.rejects(readScoreLink('#score-v1=hello'), /./);
+  await assert.rejects(readScoreLink('#score-v1=' + 'A'.repeat(12001)), /invalid-score-link/);
+  await assert.rejects(readScoreLink(link(Buffer.alloc(8 * 1024 * 1024 + 1))), /invalid-score-link/);
 });

@@ -63,10 +63,16 @@ test('the preview draws score changes, and the download starts at the selected p
   assert.match(await page.locator('#score-description').textContent(), /Team A.*points · 15/i);
   assert.notEqual(await pixels(), initial);
 
-  const downloadEvent = page.waitForEvent('download');
+  await page.locator('#trim-start').evaluate(input => {
+    input.value = '5000';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.locator('#export-scale').selectOption('2');
   await page.locator('#generate').click();
+  const downloadEvent = page.waitForEvent('download');
+  await page.locator('#download').click();
   const download = await downloadEvent;
-  assert.equal(download.suggestedFilename(), 'scoreboard-point-1.mp4');
+  assert.equal(download.suggestedFilename(), 'scoreboard-5000ms.mp4');
   assert.equal(await download.failure(), null);
   const bytes = await readFile(await download.path());
   const input = new Input({ formats: [MP4], source: new BufferSource(bytes) });
@@ -74,8 +80,8 @@ test('the preview draws score changes, and the download starts at the selected p
     const video = await input.getPrimaryVideoTrack();
     assert.ok(video);
     assert.equal(await video.getCodec(), 'avc');
-    assert.equal(await video.getDisplayWidth(), 600);
-    assert.equal(await video.getDisplayHeight(), 180);
+    assert.equal(await video.getDisplayWidth(), 1200);
+    assert.equal(await video.getDisplayHeight(), 360);
     assert.equal(await input.computeDuration(), 25);
   } finally { input.dispose(); }
 });
@@ -85,10 +91,10 @@ test('a browser without an encoder can preview the score and explains why export
   t.after(() => page.close());
   await page.addInitScript(() => { delete window.VideoEncoder; });
   await page.goto(home + 'en/studio/');
-  await page.locator('#file-status.error').waitFor();
-  assert.match(await page.locator('#file-status').innerText(), /H\.264/);
   await page.locator('#score-file').setInputFiles(fixture);
   await page.locator('#score-board').waitFor({ state: 'visible' });
+  await page.locator('#studio-status.error').waitFor();
+  assert.match(await page.locator('#studio-status').innerText(), /H\.264/);
   assert.equal(await page.locator('#generate').isDisabled(), true);
   assert.equal(await page.locator('#download').isVisible(), false);
 });

@@ -79,6 +79,25 @@ export function scoreAt(match: VideoScore, index: number) {
   return { atMs: point?.atMs ?? 0, state: point?.scoreAfter ?? match.initial, point };
 }
 
+export function scoreIndexAtTime(match: VideoScore, atMs: number) {
+  let low = 0, high = match.points.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (match.points[middle].atMs <= atMs) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+export type ClipRange = { startMs: number; endMs: number };
+
+/** Jump between distinct score changes on a time-based playhead. */
+export function adjacentPointTime(match: VideoScore, atMs: number, direction: -1 | 1) {
+  if (direction === 1) return match.points[scoreIndexAtTime(match, atMs)]?.atMs;
+  if (atMs <= 0) return undefined;
+  return scoreAt(match, scoreIndexAtTime(match, atMs - 1)).atMs;
+}
+
 /** Games per set in recorded order, recorder's team first, e.g. "6-3 6-2". */
 export function setsText(board: Board) {
   return board.sets.map(([a, b]) => `${a}-${b}`).join(' ');
