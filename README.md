@@ -36,6 +36,12 @@ npm run build:pages
 npm run test:browser
 ```
 
+The standalone pages and the PadelWear website can use the same editor. Import
+`src/components/StudioEditor.astro` inside the host layout and pass its
+`language`. The optional `exampleHref` links to an example served by the host.
+The host build must resolve the locked Mediabunny dependency and include its
+license notices.
+
 ## Branches and releases
 
 Start feature branches from `develop` and open pull requests back to `develop`. Run the tests and build, then try importing the example and downloading the MP4 in a compatible browser. When a version is ready to release, merge `develop` into `main` through a pull request and tag the release commit on `main` as `vMAJOR.MINOR.PATCH`.
