@@ -1,0 +1,10 @@
+---
+import Studio from '../../components/Studio.astro';
+import { languages, type Language } from '../../data/messages';
+
+export function getStaticPaths() {
+  return languages.map(language => ({ params: { language: language.toLowerCase() }, props: { language } }));
+}
+interface Props { language: Language }
+---
+<Studio language={Astro.props.language} />

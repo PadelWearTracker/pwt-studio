@@ -1,0 +1,86 @@
+{
+  "format": "padelwear-score",
+  "version": 1,
+  "teams": [
+    "A",
+    "B"
+  ],
+  "matchFormat": "BEST_OF_THREE_TIEBREAK",
+  "pointRule": "ADVANTAGE",
+  "timedMinutes": null,
+  "durationMs": 30000,
+  "initial": {
+    "sets": [
+      [
+        0,
+        0
+      ]
+    ],
+    "points": [
+      0,
+      0
+    ],
+    "tieBreak": false,
+    "decidingPoint": false
+  },
+  "ruleChanges": [],
+  "points": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "atMs": 5000,
+      "winner": "A",
+      "scoreAfter": {
+        "sets": [
+          [
+            0,
+            0
+          ]
+        ],
+        "points": [
+          1,
+          0
+        ],
+        "tieBreak": false,
+        "decidingPoint": false
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "atMs": 15000,
+      "winner": "B",
+      "scoreAfter": {
+        "sets": [
+          [
+            0,
+            0
+          ]
+        ],
+        "points": [
+          1,
+          1
+        ],
+        "tieBreak": false,
+        "decidingPoint": false
+      }
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000004",
+      "atMs": 25000,
+      "winner": "B",
+      "scoreAfter": {
+        "sets": [
+          [
+            0,
+            0
+          ]
+        ],
+        "points": [
+          1,
+          2
+        ],
+        "tieBreak": false,
+        "decidingPoint": false
+      }
+    }
+  ]
+}

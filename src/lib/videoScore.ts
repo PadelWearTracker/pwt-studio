@@ -1,0 +1,90 @@
+type Pair = [number, number];
+export type Board = { sets: Pair[]; points: Pair | null; tieBreak: boolean; decidingPoint: boolean };
+type Point = { id: string; atMs: number; winner: 'A' | 'B'; scoreAfter: Board };
+type RuleChange = { atMs: number; afterPoints: number; pointRule: string };
+export type VideoScore = { initial: Board; points: Point[]; durationMs: number | null; ruleChanges: RuleChange[] };
+
+const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+const natural = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+const pair = (v: unknown): v is Pair => Array.isArray(v) && v.length === 2 && v.every(natural);
+const rules = ['ADVANTAGE', 'GOLDEN_POINT', 'STAR_POINT'];
+const formats = ['BEST_OF_THREE_TIEBREAK', 'THREE_FULL_SETS_TIEBREAK', 'ONE_SET_NINE_GAMES', 'TIMED_GAMES'];
+
+function board(v: unknown): v is Board {
+  return object(v) && Array.isArray(v.sets) && v.sets.length > 0 && v.sets.length <= 3 && v.sets.every(pair) &&
+    typeof v.tieBreak === 'boolean' && typeof v.decidingPoint === 'boolean' &&
+    (v.points === null || (pair(v.points) && (v.tieBreak || v.points.every(p => p <= 4))));
+}
+
+export function parseVideoScore(text: string): VideoScore {
+  const v: unknown = JSON.parse(text);
+  function invalid(): never { throw new Error('invalid-score'); }
+  if (!object(v) || v.format !== 'padelwear-score' || v.version !== 1 || !Array.isArray(v.teams) ||
+      v.teams.length !== 2 || v.teams[0] !== 'A' || v.teams[1] !== 'B' ||
+      typeof v.matchFormat !== 'string' || !formats.includes(v.matchFormat) ||
+      typeof v.pointRule !== 'string' || !rules.includes(v.pointRule) ||
+      !(v.matchFormat === 'TIMED_GAMES' ? natural(v.timedMinutes) && v.timedMinutes > 0 : v.timedMinutes === null) ||
+      !(v.durationMs === null || natural(v.durationMs)) || !board(v.initial) ||
+      !Array.isArray(v.points) || !Array.isArray(v.ruleChanges) || (!v.points.length && v.durationMs === null)) return invalid();
+  const ids = new Set<string>();
+  const points: Point[] = [];
+  let previous = 0;
+  for (const p of v.points) {
+    if (!object(p) || typeof p.id !== 'string' || !p.id || ids.has(p.id) || !natural(p.atMs) ||
+        p.atMs < previous || (v.durationMs !== null && p.atMs > v.durationMs) ||
+        (p.winner !== 'A' && p.winner !== 'B') || !board(p.scoreAfter)) return invalid();
+    ids.add(p.id);
+    previous = p.atMs;
+    points.push({ id: p.id, atMs: p.atMs, winner: p.winner, scoreAfter: p.scoreAfter });
+  }
+  const ruleChanges: RuleChange[] = [];
+  for (const r of v.ruleChanges) {
+    if (!object(r) || !natural(r.atMs) || !natural(r.afterPoints) || r.afterPoints > points.length ||
+        typeof r.pointRule !== 'string' || !rules.includes(r.pointRule)) return invalid();
+    ruleChanges.push({atMs: r.atMs, afterPoints: r.afterPoints, pointRule: r.pointRule});
+  }
+  return { initial: v.initial, points, durationMs: v.durationMs, ruleChanges };
+}
+
+// Seconds of extra display are a rendering choice, never reported as recorded match duration.
+export function clipEndMs(match: VideoScore) {
+  const last = match.points.at(-1)?.atMs ?? 0;
+  return match.durationMs !== null && match.durationMs > last ? match.durationMs : last + 2000;
+}
+
+export function pointLabel(board: Board, row: number): string {
+  const value = board.points?.[row];
+  if (value === undefined) return '–';
+  return board.tieBreak ? String(value) : ['0', '15', '30', '40', 'AD'][value];
+}
+
+/** Elapsed match time as m:ss or h:mm:ss, the precision a video editor timeline shows. */
+export function elapsed(ms: number) {
+  const seconds = Math.floor(ms / 1000);
+  const [h, m, s] = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60];
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/** A length people read, not a timecode: "45 s", "12 min", "1 h 20 min". */
+export function durationText(ms: number) {
+  if (ms < 60000) return `${Math.round(ms / 1000)} s`;
+  const minutes = Math.round(ms / 60000);
+  return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`;
+}
+
+/** Score shown after `index` points (0 = match start) and when it appeared. */
+export function scoreAt(match: VideoScore, index: number) {
+  const point = match.points[index - 1];
+  return { atMs: point?.atMs ?? 0, state: point?.scoreAfter ?? match.initial, point };
+}
+
+/** Games per set in recorded order, recorder's team first, e.g. "6-3 6-2". */
+export function setsText(board: Board) {
+  return board.sets.map(([a, b]) => `${a}-${b}`).join(' ');
+}
+
+/** Recorded length; null when the export carries no end and no point. */
+export function recordedMs(match: VideoScore) {
+  return match.durationMs ?? match.points.at(-1)?.atMs ?? null;
+}

@@ -1,0 +1,42 @@
+---
+import { languages, languageNames, message, type Language } from '../data/messages';
+import brandIcon from '../assets/padelwear-tracker-icon.svg?url';
+
+interface Props { language: Language }
+const { language } = Astro.props;
+---
+<!doctype html>
+<html lang={language}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href={brandIcon} type="image/svg+xml" />
+    <meta name="description" content={message(language, 'pages.studio.description')} />
+    <title>{message(language, 'pages.studio.title')} · PWT Studio</title>
+  </head>
+  <body>
+    <header>
+      <strong>PWT Studio</strong>
+      <nav aria-label={message(language, 'copy.language')}>
+        {languages.map(lang => <a href={`/${lang.toLowerCase()}/studio/`} hreflang={lang} lang={lang}
+          aria-current={lang === language ? 'page' : undefined}>{languageNames[lang]}</a>)}
+      </nav>
+    </header>
+    <main><slot /></main>
+  </body>
+</html>
+<style is:global>
+  :root { color-scheme: light; --ink: #083821; --muted: #526458; --signal: #2ebd73; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f7f8f4; color: var(--ink); font-family: Arial, Helvetica, sans-serif; }
+  header, .shell { width: min(46rem, calc(100% - 2rem)); margin-inline: auto; }
+  header, nav { display: flex; align-items: baseline; gap: .6rem 1rem; flex-wrap: wrap; }
+  header { padding-block: 1rem; border-bottom: 1px solid #c3d0ca; justify-content: space-between; }
+  nav { font-size: .88rem; }
+  nav a { color: var(--ink); }
+  nav a[aria-current] { font-weight: bold; }
+  button, input { font: inherit; }
+  .button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px;
+    padding: .8rem 1.4rem; border: 0; border-radius: 2rem; background: var(--ink); color: white;
+    font-weight: 700; text-decoration: none; cursor: pointer; }
+</style>
