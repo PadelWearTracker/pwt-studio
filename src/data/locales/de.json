@@ -35,5 +35,7 @@
   "studio.download": "MP4 herunterladen",
   "studio.editor": "In deinem Videoeditor",
   "studio.editHint": "Füge die MP4 in Meta Edits am Anfang deines Clips als Einblendung ein und platziere sie in einer Ecke. Verschiebe sie so, dass sich der Spielstand am Ende des Ballwechsels ändert. Wurde die Aufnahme unterbrochen, richte jeden Clip einzeln aus.",
-  "studio.shortPoints": "PKT"
+  "studio.shortPoints": "PKT",
+  "studio.example": "Beispiel-Spielstand herunterladen",
+  "studio.licenses": "Lizenzen und Mitwirkende"
 }

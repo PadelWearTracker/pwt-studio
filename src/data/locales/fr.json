@@ -35,5 +35,7 @@
   "studio.download": "Télécharger le MP4",
   "studio.editor": "Dans votre éditeur vidéo",
   "studio.editHint": "Dans Meta Edits, ajoutez le MP4 en superposition au début de votre extrait et placez-le dans un coin. Décalez-le pour que le score change à la fin de l’échange. Recalez chaque extrait si la caméra a été arrêtée.",
-  "studio.shortPoints": "PTS"
+  "studio.shortPoints": "PTS",
+  "studio.example": "Télécharger un exemple de score",
+  "studio.licenses": "Licences et crédits"
 }
