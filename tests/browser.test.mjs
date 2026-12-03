@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { after, before, test } from 'node:test';
+import { preview } from 'astro';
+import { BufferSource, Input, MP4 } from 'mediabunny';
+import { chromium } from 'playwright-core';
+
+// Serve the Pages artifact under its real subdirectory. A root-only link would fail here.
+const base = '/pwt-studio/';
+const fixture = fileURLToPath(new URL('../examples/video_score_v1.json', import.meta.url));
+const languages = ['en', 'fr', 'de', 'es', 'it', 'pt-PT'];
+let server, browser, home;
+
+before(async () => {
+  server = await preview({ base, server: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
+  home = `http://127.0.0.1:${server.port}${base}`;
+  browser = await chromium.launch({ channel: 'chrome' });
+});
+after(async () => {
+  try { await browser?.close(); } finally { await server?.stop(); }
+});
+
+test('all six language links, the example file and licensing notices work under the project prefix', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home);
+  for (const language of languages) {
+    await page.locator(`nav a[hreflang="${language}"]`).click();
+    assert.equal(page.url(), `${home}${language.toLowerCase()}/studio/`);
+    assert.equal(await page.locator('html').getAttribute('lang'), language);
+    assert.equal(await page.locator('nav a[aria-current="page"]').getAttribute('hreflang'), language);
+    const example = await page.locator('a[download="video_score_v1.json"]').getAttribute('href');
+    assert.equal(example, `${base}examples/video_score_v1.json`);
+    const response = await page.request.get(new URL(example, home).href);
+    assert.equal(await response.text(), await readFile(fixture, 'utf8'));
+    assert.equal(await page.locator('footer a').getAttribute('href'), `${base}notices.txt`);
+  }
+  const notice = await (await page.request.get(home + 'notices.txt')).text();
+  assert.match(notice, /Copyright \(c\) 2026 David \(PadelWearTracker\)/);
+  assert.match(notice, /mediabunny-1\.66\.5\.tgz/);
+  const licenses = await (await page.request.get(home + 'third-party-licenses.txt')).text();
+  assert.match(licenses, /Mozilla Public License Version 2\.0/);
+});
+
+test('the preview draws score changes, and the download starts at the selected point', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'en/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  const board = page.locator('#score-board');
+  await board.waitFor({ state: 'visible' });
+  const firstFrame = await board.evaluate(canvas => ({
+    width: canvas.width,
+    height: canvas.height,
+    panel: [...canvas.getContext('2d').getImageData(5, 65, 1, 1).data],
+    points: [...canvas.getContext('2d').getImageData(595, 65, 1, 1).data],
+  }));
+  assert.deepEqual(firstFrame, { width: 600, height: 180, panel: [16, 57, 47, 255], points: [167, 236, 205, 255] });
+  const pixels = () => board.evaluate(canvas => canvas.toDataURL());
+  const initial = await pixels();
+  await page.locator('#next-point').click();
+  assert.match(await page.locator('#score-description').textContent(), /Team A.*points · 15/i);
+  assert.notEqual(await pixels(), initial);
+
+  const downloadEvent = page.waitForEvent('download');
+  await page.locator('#generate').click();
+  const download = await downloadEvent;
+  assert.equal(download.suggestedFilename(), 'scoreboard-point-1.mp4');
+  assert.equal(await download.failure(), null);
+  const bytes = await readFile(await download.path());
+  const input = new Input({ formats: [MP4], source: new BufferSource(bytes) });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    assert.ok(video);
+    assert.equal(await video.getCodec(), 'avc');
+    assert.equal(await video.getDisplayWidth(), 600);
+    assert.equal(await video.getDisplayHeight(), 180);
+    assert.equal(await input.computeDuration(), 25);
+  } finally { input.dispose(); }
+});
+
+test('a browser without an encoder can preview the score and explains why export is unavailable', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => { delete window.VideoEncoder; });
+  await page.goto(home + 'en/studio/');
+  await page.locator('#file-status.error').waitFor();
+  assert.match(await page.locator('#file-status').innerText(), /H\.264/);
+  await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('#score-board').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#generate').isDisabled(), true);
+  assert.equal(await page.locator('#download').isVisible(), false);
+});

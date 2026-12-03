@@ -35,5 +35,7 @@
   "studio.download": "Descargar MP4",
   "studio.editor": "En tu editor de vídeo",
   "studio.editHint": "En Meta Edits, añade el MP4 como superposición al principio del clip y colócalo en una esquina. Ajústalo para que el marcador cambie al terminar el punto. Si detuviste la cámara, sincroniza cada clip por separado.",
-  "studio.shortPoints": "PTS"
+  "studio.shortPoints": "PTS",
+  "studio.example": "Descargar un marcador de ejemplo",
+  "studio.licenses": "Licencias y créditos"
 }

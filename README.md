@@ -2,6 +2,14 @@
 
 Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names and select the point at which the scoreboard should start. Studio creates a 600 × 180 H.264 MP4 that you can place over your padel footage in a video editor. Score files are processed on your device.
 
+![Studio showing the example match after the first point, with Team A leading 15–0](docs/studio-preview.png)
+
+## Get a score file
+
+On the Android phone or iPhone that recorded the match with its paired watch, open the finished match in **PadelWear Tracker**. In the match menu (⋮), choose **Export score for video**. On Android choose **Save**, or use the iPhone share sheet to save the JSON to Files. Open that file in Studio. The browser tool also offers a downloadable synthetic example. [Example score](examples/video_score_v1.json) · [Version 1 file format](docs/score-format.md)
+
+For information about the companion app, visit the [official PadelWear Tracker website](https://padelweartracker.com/en/).
+
 ## Run locally
 
 Use Node.js 22.12 or newer and npm.
@@ -11,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Astro and choose a language in the header. To try the tool without a match, select the [example score](examples/video_score_v1.json). MP4 export requires a browser with H.264 encoding through WebCodecs and a secure context such as localhost or HTTPS.
+Open the local address printed by Astro and choose a language in the header. MP4 export requires a browser with H.264 encoding through WebCodecs and a secure context such as localhost or HTTPS.
 
 ## Check and build
 
@@ -21,8 +29,21 @@ npm run build
 npm run preview
 ```
 
-The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`.
+The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`. For a GitHub project Pages build under `/pwt-studio/`, run the following commands with Google Chrome stable installed. The browser tests serve a local preview, exercise the language links and verify the downloaded MP4 and unavailable-encoder flow.
+
+```sh
+npm run build:pages
+npm run test:browser
+```
 
 ## Branches and releases
 
 Start feature branches from `develop` and open pull requests back to `develop`. Run the tests and build, then try importing the example and downloading the MP4 in a compatible browser. When a version is ready to release, merge `develop` into `main` through a pull request and tag the release commit on `main` as `vMAJOR.MINOR.PATCH`.
+
+## Checks and Pages
+
+During private development, run the checks locally. Once the repository is public, **Checks and Pages** runs for pull requests and pushes to `develop` and `main`. At public launch, protect both branches and require **Verify**, enable Dependabot alerts and security updates, and enable private vulnerability reporting. To publish the site, select **Settings → Pages → GitHub Actions**, then run **Checks and Pages** manually on `main` with **Publish GitHub Pages** selected.
+
+## License and credits
+
+PWT Studio's original software is distributed under the MIT license. The name and logo have separate usage terms. Mediabunny 1.66.5 supplies the MP4 implementation under MPL 2.0. Redistribute the static build with its `notices.txt` and `third-party-licenses.txt` files. [MIT license](LICENSE) · [Brand terms](BRAND.md) · [Third-party notices and source](THIRD_PARTY_NOTICES.md)

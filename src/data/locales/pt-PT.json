@@ -35,5 +35,7 @@
   "studio.download": "Descarregar MP4",
   "studio.editor": "No teu editor de vídeo",
   "studio.editHint": "No Meta Edits, adiciona o MP4 em sobreposição no início do excerto e coloca-o num canto. Ajusta-o para que o resultado mude no fim da jogada. Se paraste a câmara, sincroniza cada excerto separadamente.",
-  "studio.shortPoints": "PTS"
+  "studio.shortPoints": "PTS",
+  "studio.example": "Descarregar uma pontuação de exemplo",
+  "studio.licenses": "Licenças e créditos"
 }

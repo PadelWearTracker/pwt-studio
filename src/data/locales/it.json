@@ -35,5 +35,7 @@
   "studio.download": "Scarica MP4",
   "studio.editor": "Nel tuo editor video",
   "studio.editHint": "In Meta Edits aggiungi l’MP4 in sovrimpressione all’inizio della clip e posizionalo in un angolo. Spostalo per far cambiare il punteggio alla fine dello scambio. Se hai fermato la videocamera, sincronizza ogni clip separatamente.",
-  "studio.shortPoints": "PT"
+  "studio.shortPoints": "PT",
+  "studio.example": "Scarica un punteggio di esempio",
+  "studio.licenses": "Licenze e crediti"
 }

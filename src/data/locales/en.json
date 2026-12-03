@@ -35,5 +35,7 @@
   "studio.download": "Download MP4",
   "studio.editor": "In your video editor",
   "studio.editHint": "In Meta Edits, add the MP4 as an overlay at the start of your clip and place it in a corner. Shift it so the score changes at the end of the rally. Align each clip separately if the camera stopped.",
-  "studio.shortPoints": "PTS"
+  "studio.shortPoints": "PTS",
+  "studio.example": "Download an example score",
+  "studio.licenses": "Licenses and credits"
 }
