@@ -1,6 +1,6 @@
 # PWT Studio
 
-Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names and trim the timeline, or sync it to a local video. Studio creates a 600 × 180 or 1200 × 360 H.264 MP4 that you can place over your padel footage in a video editor. Score files are processed on your device.
+Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names and trim the timeline. Studio creates a 1200 × 360 H.264 MP4 scoreboard that you can place over your padel footage in a video editor. Sync it to a local video to get a finished clip of up to 10 minutes instead, with the score drawn on it: 1080 × 1920 for Reels and Shorts or 1920 × 1080 for YouTube. Score files and videos are processed on your device.
 
 ![Studio showing the example match after the first point, with Team A leading 15–0](docs/studio-preview.png)
 
@@ -29,7 +29,7 @@ npm run build
 npm run preview
 ```
 
-The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`. For a GitHub project Pages build under `/pwt-studio/`, run the following commands with Google Chrome stable installed. The browser tests serve a local preview, exercise the language links and verify the downloaded MP4 and unavailable-encoder flow.
+The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`. For a GitHub project Pages build under `/pwt-studio/`, run the following commands with Google Chrome stable installed, or set `CHROME_PATH` to another Chrome executable. The browser tests serve a local preview, exercise the language links and verify the downloaded MP4 and unavailable-encoder flow.
 
 ```sh
 npm run build:pages
