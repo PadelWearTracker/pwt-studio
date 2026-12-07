@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
 import { readScoreLink } from '../src/lib/videoScoreLink.ts';
+import { encodingFor, formatFor, needsFraming, videoFormats } from '../src/lib/videoFormats.ts';
 
 const fixture = readFileSync(new URL('../examples/video_score_v1.json', import.meta.url), 'utf8');
 test('render the shared Android export using its recorded duration and score order', () => {
@@ -66,4 +67,28 @@ test('direct score links read the same JSON and reject malformed or oversized pa
   await assert.rejects(readScoreLink('#score-v1=hello'), /./);
   await assert.rejects(readScoreLink('#score-v1=' + 'A'.repeat(12001)), /invalid-score-link/);
   await assert.rejects(readScoreLink(link(Buffer.alloc(8 * 1024 * 1024 + 1))), /invalid-score-link/);
+});
+
+test('finished videos follow the clip orientation, offer cropping only when it matters and cap slow motion', () => {
+  assert.deepEqual([[1080, 1920], [1920, 1080], [1000, 1000]].map(size => formatFor(...size)), ['vertical', 'landscape', 'landscape']);
+  assert.equal(needsFraming(3840, 2160, 'landscape'), false);
+  assert.equal(needsFraming(1920, 1080, 'vertical'), true);
+  assert.equal(needsFraming(1440, 1080, 'landscape'), true);
+  assert.deepEqual([29.97, 59.94, 240].map(encodingFor), [
+    { frameRate: undefined, bitrate: 8_000_000 }, { frameRate: undefined, bitrate: 12_000_000 }, { frameRate: 60, bitrate: 12_000_000 },
+  ]);
+  for (const { width, height, board, covered } of Object.values(videoFormats)) {
+    assert.ok(board.x >= width * covered.side / 100 && board.y >= height * covered.top / 100, 'the scoreboard starts in the visible area');
+    assert.ok(board.x + board.width <= width * (1 - covered.side / 100), 'the scoreboard ends in the visible area');
+  }
+});
+
+test('every language has the same messages with the same arguments', () => {
+  const read = language => JSON.parse(readFileSync(new URL(`../src/data/locales/${language}.json`, import.meta.url), 'utf8'));
+  const english = read('en');
+  for (const language of ['fr', 'de', 'es', 'it', 'pt-PT']) {
+    const catalog = read(language);
+    assert.deepEqual(Object.keys(catalog).sort(), Object.keys(english).sort(), language);
+    for (const [key, text] of Object.entries(catalog)) assert.deepEqual(text.match(/\{\d+\}/g), english[key].match(/\{\d+\}/g), `${language} ${key}`);
+  }
 });

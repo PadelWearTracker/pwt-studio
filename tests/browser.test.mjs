@@ -15,7 +15,7 @@ let server, browser, home;
 before(async () => {
   server = await preview({ base, server: { host: '127.0.0.1', port: 0 }, logLevel: 'silent' });
   home = `http://127.0.0.1:${server.port}${base}`;
-  browser = await chromium.launch({ channel: 'chrome' });
+  browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
 });
 after(async () => {
   try { await browser?.close(); } finally { await server?.stop(); }
@@ -67,7 +67,6 @@ test('the preview draws score changes, and the download starts at the selected p
     input.value = '5000';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await page.locator('#export-scale').selectOption('2');
   await page.locator('#generate').click();
   const downloadEvent = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -84,6 +83,65 @@ test('the preview draws score changes, and the download starts at the selected p
     assert.equal(await video.getDisplayHeight(), 360);
     assert.equal(await input.computeDuration(), 25);
   } finally { input.dispose(); }
+});
+
+test('marks set at the current point select the part to export, and a mark past the other starts again', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'en/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  const selection = async () => [await page.locator('#trim-start').inputValue(), await page.locator('#trim-end').inputValue()];
+  assert.equal(await page.locator('#end-here').isDisabled(), true);
+  await page.locator('#next-point').click();
+  await page.locator('#end-here').click();
+  assert.deepEqual(await selection(), ['0', '5000']);
+  await page.locator('#next-point').click();
+  await page.locator('#start-here').click();
+  assert.deepEqual(await selection(), ['15000', '30000']);
+  await page.locator('#previous-point').click();
+  await page.locator('#end-here').click();
+  assert.deepEqual(await selection(), ['0', '5000']);
+  assert.match(await page.locator('#export-duration').textContent(), /0:05/);
+});
+
+test('a synced clip becomes a finished vertical video with the score drawn on it', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'en/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  assert.equal(await page.locator('#export-kind').isVisible(), false);
+
+  // Studio's own export is a valid landscape clip: 30 seconds, no sound.
+  await page.locator('#generate').click();
+  const clipEvent = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const clip = await (await clipEvent).path();
+  await page.locator('#clip-file').setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: await readFile(clip) });
+  await page.locator('#video-format').waitFor({ state: 'visible' });
+  assert.equal(await page.locator('#generate').isDisabled(), true);
+  assert.notEqual(await page.locator('#export-note').textContent(), '');
+
+  await page.locator('#align-clip').click();
+  await page.locator('input[value="vertical"]').check();
+  assert.equal(await page.locator('#framing').isVisible(), true);
+  await page.locator('#generate').click();
+  const finishedEvent = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const finished = await finishedEvent;
+  assert.equal(finished.suggestedFilename(), 'match-with-score.mp4');
+  const input = new Input({ formats: [MP4], source: new BufferSource(await readFile(await finished.path())) });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    assert.equal(await video.getCodec(), 'avc');
+    assert.deepEqual([await video.getDisplayWidth(), await video.getDisplayHeight()], [1080, 1920]);
+    assert.ok(Math.abs(await input.computeDuration() - 30) < 0.1);
+  } finally { input.dispose(); }
+
+  await page.locator('input[value="scoreboard"]').check();
+  await page.locator('#generate').click();
+  const overlayEvent = page.waitForEvent('download');
+  await page.locator('#download').click();
+  assert.equal((await overlayEvent).suggestedFilename(), 'scoreboard-overlay.mp4');
 });
 
 test('a browser without an encoder can preview the score and explains why export is unavailable', async t => {

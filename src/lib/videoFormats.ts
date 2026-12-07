@@ -1,0 +1,29 @@
+/**
+ * Frames of a finished video and where its scoreboard sits, in pixels. In a Reel or a Short the app
+ * covers about 14 % of the top, 35 % of the bottom and 6 % of each side; on YouTube, the bottom bar.
+ * These margins are approximate: the platforms move their buttons.
+ */
+export const videoFormats = {
+  vertical: { width: 1080, height: 1920, board: { x: 65, y: 270, width: 600 }, covered: { top: 14, bottom: 35, side: 6 } },
+  landscape: { width: 1920, height: 1080, board: { x: 48, y: 48, width: 720 }, covered: { top: 0, bottom: 12, side: 0 } },
+} as const;
+export type VideoFormat = keyof typeof videoFormats;
+export type Framing = 'contain' | 'cover';
+
+/** The finished video is built in memory, so keep it to a length a phone or laptop can hold. */
+export const maxFinishedMs = 10 * 60_000;
+/** Longest YouTube Short. */
+export const maxShortMs = 3 * 60_000;
+
+export const formatFor = (width: number, height: number): VideoFormat => height > width ? 'vertical' : 'landscape';
+
+/** Whether the clip leaves bars in this format, so that cropping it is a real choice. */
+export function needsFraming(width: number, height: number, format: VideoFormat) {
+  const frame = videoFormats[format];
+  return Math.abs(width / height / (frame.width / frame.height) - 1) > 0.01;
+}
+
+/** Keep the recorded frame rate up to 60, with YouTube's recommended 1080p bitrates. */
+export function encodingFor(recordedRate: number) {
+  return { frameRate: recordedRate > 61 ? 60 : undefined, bitrate: recordedRate > 31 ? 12_000_000 : 8_000_000 };
+}

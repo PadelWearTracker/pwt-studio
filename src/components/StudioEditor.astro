@@ -1,5 +1,6 @@
 ---
 import { message, type Language } from '../data/messages';
+import { videoFormats, type VideoFormat } from '../lib/videoFormats';
 
 interface Props { language: Language; exampleHref?: string }
 const { language, exampleHref } = Astro.props;
@@ -7,6 +8,14 @@ const teams = [
   { label: message(language, 'studio.yourTeam'), name: message(language, 'studio.teamA') },
   { label: message(language, 'studio.opponents'), name: message(language, 'studio.teamB') },
 ];
+const formats: { id: VideoFormat; label: string }[] = [
+  { id: 'vertical', label: message(language, 'studio.vertical') },
+  { id: 'landscape', label: message(language, 'studio.landscape') },
+];
+// Where the scoreboard sits, and what the apps cover, as shares of the frame.
+const frameStyle = ({ width, height, board, covered }: (typeof videoFormats)[VideoFormat]) =>
+  `--frame: ${width} / ${height}; --ratio: ${width / height}; --board-x: ${100 * board.x / width}%; --board-y: ${100 * board.y / height}%; ` +
+  `--board-width: ${100 * board.width / width}%; --covered: ${covered.top}% ${covered.side}% ${covered.bottom}%`;
 const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u0000').split('\u0000');
 ---
 <section class="shell studio" id="score-studio"
@@ -23,7 +32,14 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   data-point={message(language, 'studio.point')}
   data-set={message(language, 'studio.set')}
   data-short-points={message(language, 'studio.shortPoints')}
-  data-duration={message(language, 'studio.mp4Duration')}
+  data-finished-ready={message(language, 'studio.finishedReady')}
+  data-clip-unsupported={message(language, 'studio.clipUnsupported')}
+  data-canceled={message(language, 'studio.canceled')}
+  data-no-sound={message(language, 'studio.noSound')}
+  data-sync-first={message(language, 'studio.syncFirst')}
+  data-too-long={message(language, 'studio.tooLong')}
+  data-short-limit={message(language, 'studio.shortLimit')}
+  data-duration={message(language, 'studio.length')}
   data-no-file={message(language, 'studio.noFile')}
   data-demo={message(language, 'studio.exampleMatch')}
   data-app={message(language, 'studio.fromApp')}
@@ -32,9 +48,12 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   data-clip-aligned={message(language, 'studio.clipAligned')}
   data-clip-outside={message(language, 'studio.clipOutside')}
   data-share-failed={message(language, 'studio.shareFailed')}
-  data-file={message(language, 'studio.filename')}>
+  data-file={message(language, 'studio.filename')}
+  data-overlay-file={message(language, 'studio.overlayFilename')}
+  data-finished-file={message(language, 'studio.finishedFilename')}>
   <h1>{message(language, 'pages.studio.title')}</h1>
-  <p class="lead">{message(language, 'studio.instructions')}</p>
+  <p class="lead">{message(language, 'studio.lead')}</p>
+  <p class="how">{message(language, 'studio.instructions')}</p>
 
   <ul class="studio-steps">
     <li class="step">
@@ -64,7 +83,18 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
       <div class="names">{teams.map(team => <label>{team.label}
         <input class="team-name" type="text" maxlength="40" placeholder={team.name} />
       </label>)}</div>
-      <div class="preview">
+      <div id="video-format" class="choices" hidden>
+        <fieldset>
+          <legend>{message(language, 'studio.videoFormat')}</legend>
+          {formats.map(format => <label><input type="radio" name="video-format" value={format.id} data-style={frameStyle(videoFormats[format.id])} />{format.label}</label>)}
+        </fieldset>
+        <fieldset id="framing">
+          <legend>{message(language, 'studio.framing')}</legend>
+          <label><input type="radio" name="framing" value="contain" checked />{message(language, 'studio.wholeVideo')}</label>
+          <label><input type="radio" name="framing" value="cover" />{message(language, 'studio.fillFrame')}</label>
+        </fieldset>
+      </div>
+      <div id="preview" class="preview">
         <video id="clip-video" controls playsinline preload="metadata" hidden></video>
         <canvas id="score-board" width="600" height="180" aria-hidden="true"></canvas>
       </div>
@@ -88,10 +118,18 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
           <input id="trim-start" type="range" min="0" step="1" value="0" />
           <input id="trim-end" type="range" min="0" step="1" value="100" />
         </div>
+        <div class="actions">
+          <button id="start-here" class="button secondary" type="button">{message(language, 'studio.startHere')}</button>
+          <button id="end-here" class="button secondary" type="button">{message(language, 'studio.endHere')}</button>
+        </div>
       </fieldset>
       <div class="clip-options">
-        <label for="clip-file">{message(language, 'studio.syncVideo')}</label>
-        <input id="clip-file" type="file" accept="video/*,.mp4,.mov" />
+        <h3>{message(language, 'studio.syncVideo')}</h3>
+        <label class="picker">
+          <input id="clip-file" class="sr-only" type="file" accept="video/*,.mp4,.mov" />
+          <span class="button secondary">{message(language, 'studio.chooseVideo')}</span>
+          <span id="clip-name" class="file-name"></span>
+        </label>
         <div id="clip-controls" hidden>
           <p id="sync-hint" class="hint">{message(language, 'studio.syncHint')}</p>
           <div class="actions">
@@ -105,23 +143,33 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
 
     <li class="step" data-needs-file hidden>
       <h2>{message(language, 'studio.create')}</h2>
-      <label class="quality">{message(language, 'studio.resolution')}
-        <select id="export-scale">
-          <option value="1">{message(language, 'studio.standard')} · 600 × 180</option>
-          <option value="2">{message(language, 'studio.highDefinition')} · 1200 × 360</option>
-        </select>
-      </label>
+      <fieldset id="export-kind" class="choices kinds" hidden>
+        <legend class="sr-only">{message(language, 'studio.create')}</legend>
+        <label><input type="radio" name="export-kind" value="finished" checked /><span>{message(language, 'studio.finishedVideo')}<small>{message(language, 'studio.finishedHint')}</small></span></label>
+        <label><input type="radio" name="export-kind" value="scoreboard" /><span>{message(language, 'studio.scoreboardOnly')}<small>{message(language, 'studio.scoreboardHint')}</small></span></label>
+      </fieldset>
       <output id="export-duration"></output>
+      <p id="export-note" class="hint" role="status"></p>
       <div class="actions">
-        <button id="generate" class="button" type="button">{message(language, 'studio.generate')}</button>
+        <button id="generate" class="button" type="button"><span id="generate-scoreboard">{message(language, 'studio.generate')}</span><span id="generate-finished" hidden>{message(language, 'studio.generateFinished')}</span></button>
+        <button id="cancel-export" class="button secondary" type="button" hidden>{message(language, 'studio.cancel')}</button>
         <button id="share-video" class="button" type="button" hidden>{message(language, 'studio.share')}</button>
         <a id="download" class="button" hidden>{message(language, 'studio.download')}</a>
       </div>
+      <progress id="export-progress" max="1" value="0" aria-label={message(language, 'studio.working')} hidden></progress>
       <p role="status" id="studio-status"></p>
       <div id="edit-help" hidden>
         <h3>{message(language, 'studio.editor')}</h3>
         <p id="manual-help">{message(language, 'studio.editHint')}</p>
         <p id="synced-help" hidden>{syncedBefore}<span id="overlay-start"></span>{syncedAfter}</p>
+      </div>
+      <div id="placement">
+        <h3>{message(language, 'studio.placement')}</h3>
+        <div class="guides">{formats.map(format => <figure>
+          <div class="guide" style={frameStyle(videoFormats[format.id])} aria-hidden="true"><span class="covered"></span><canvas width="300" height="90"></canvas></div>
+          <figcaption>{format.label}</figcaption>
+        </figure>)}</div>
+        <p class="hint">{message(language, 'studio.placementHint')}</p>
       </div>
     </li>
   </ul>
@@ -134,7 +182,8 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .studio { max-width: 46rem; margin-inline: auto; padding-block: clamp(2rem, 6vw, 5rem); }
   .studio h1 { font-size: clamp(2.4rem, 7vw, 4rem); line-height: 1.03; margin-bottom: 1rem; }
   .studio p { line-height: 1.55; }
-  .lead { margin: 1rem 0 2rem; }
+  .lead { margin: 1rem 0 .75rem; font-size: 1.15rem; }
+  .how { margin: 0 0 2rem; }
   .studio-steps { list-style: none; display: grid; gap: 1rem; padding: 0; margin: 0; }
   .step { padding: clamp(1rem, 3vw, 1.25rem); border: 1px solid #c3d0ca; border-radius: .75rem; background: white; }
   .step h2 { font-size: 1.15rem; margin: 0 0 1rem; }
@@ -142,17 +191,31 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .studio label { display: grid; gap: .45rem; font-weight: 600; }
   .picker { display: flex !important; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; cursor: pointer; }
   .picker:focus-within .button { outline: 3px solid var(--signal); outline-offset: 2px; }
-  #file-name { font-weight: 400; overflow-wrap: anywhere; }
+  #file-name, .file-name { font-weight: 400; overflow-wrap: anywhere; }
   .summary { margin: .9rem 0 0; font-variant-numeric: tabular-nums; }
-  input, select { font: inherit; max-width: 100%; min-width: 0; }
-  input[type=text], select { min-height: 44px; padding: .55rem .65rem; border: 1px solid #758f85; border-radius: .35rem; background: white; color: #122e2a; }
+  input { font: inherit; max-width: 100%; min-width: 0; }
+  input[type=text] { min-height: 44px; padding: .55rem .65rem; border: 1px solid #758f85; border-radius: .35rem; background: white; color: #122e2a; }
   .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; margin: 0 0 1rem; }
   #match-position, #video-position { margin-top: 1rem; }
   canvas { width: min(100%, 360px); height: auto; display: block; border-radius: .35rem; }
-  .preview { position: relative; }
-  video { display: block; width: 100%; max-height: 54vh; border-radius: .35rem; background: #10392f; }
-  .preview:has(video:not([hidden])) { max-width: calc(54vh * var(--clip-aspect, 1.78)); margin-inline: auto; }
-  video:not([hidden]) + canvas { position: absolute; inset: .6rem auto auto .6rem; width: min(60%, 265px); pointer-events: none; }
+  .preview.framed { position: relative; width: min(100%, 54vh * var(--ratio)); aspect-ratio: var(--frame); margin-inline: auto; overflow: hidden; border-radius: .35rem; background: black; }
+  video { display: block; width: 100%; height: 100%; object-fit: var(--framing, contain); }
+  .framed canvas, .guide canvas { position: absolute; left: var(--board-x); top: var(--board-y); width: var(--board-width); border-radius: 0; pointer-events: none; }
+  .choices { border: 0; padding: 0; margin: 0 0 1rem; min-width: 0; }
+  #video-format { display: flex; flex-wrap: wrap; gap: .75rem 2rem; }
+  .choices fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  .choices legend { padding: 0; font-weight: 600; }
+  .choices label { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-weight: 400; cursor: pointer; }
+  .choices input { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; accent-color: #16684f; }
+  .kinds { display: grid; gap: .6rem; }
+  .kinds span { font-weight: 600; }
+  .kinds small { display: block; font-size: .92rem; font-weight: 400; color: var(--muted); }
+  .guides { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem; margin-top: .65rem; }
+  .guides figure { margin: 0; }
+  .guides figcaption { margin-top: .35rem; font-size: .88rem; }
+  .guide { position: relative; height: 100px; aspect-ratio: var(--frame); overflow: hidden; border-radius: .35rem; background: #235443 var(--studio-court-image, none) center / cover; }
+  .covered { position: absolute; inset: 0; }
+  .covered::before { content: ''; position: absolute; inset: var(--covered); box-shadow: 0 0 0 100vmax #0009; }
   .example { display: flex; align-items: flex-start; aspect-ratio: 2.67; max-height: 235px; padding: .7rem; margin-bottom: 1rem; border-radius: .5rem; background: #235443 var(--studio-court-image, none) center 53% / cover; }
   .example-board { display: grid; grid-template-columns: minmax(6rem, 1fr) repeat(2, 2.3rem); overflow: hidden; border-radius: .3rem; background: #10392f; color: #f5faf7; box-shadow: 0 2px 8px #0005; }
   .example-board > * { padding: .21rem .3rem; font-size: .74rem; text-align: center; }
@@ -165,12 +228,13 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .step-button:disabled { opacity: .4; cursor: default; }
   #score-time, #export-duration { display: block; margin: .45rem 0 .7rem; font-variant-numeric: tabular-nums; }
   #trim { border: 0; padding: 0; margin: 1rem 0 0; min-width: 0; }
-  #trim legend { font-weight: 600; }
+  #trim legend { padding: 0; font-weight: 600; }
   .trim-times { display: flex; justify-content: space-between; gap: .5rem; margin-top: .35rem; }
   .trim-times label { display: block; font-size: .9rem; font-weight: 400; font-variant-numeric: tabular-nums; }
   .trim-range { --grip: 28px; height: 44px; position: relative; }
   .trim-rail { position: absolute; inset: 18px var(--grip); border-radius: 4px; background: #d3ded9; }
   .trim-rail::after { content: ''; position: absolute; inset: 0 var(--after, 0%) 0 var(--before, 0%); background: #16684f; }
+  #trim .button { padding-inline: 1.1rem; }
   .trim-range input { appearance: none; position: absolute; top: 0; margin: 0; width: calc(100% - var(--grip)); height: 44px; background: transparent; pointer-events: none; }
   #trim-start { left: 0; }
   #trim-end { right: 0; }
@@ -181,14 +245,16 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .trim-range input:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); }
   .hint { color: var(--muted); font-size: .92rem; margin: .5rem 0 0; }
   .clip-options { margin-top: 1.25rem; border-top: 1px solid #c3d0ca; padding-top: 1rem; }
-  #clip-file, #clip-controls .actions { margin-top: .65rem; }
-  .quality { width: min(100%, 18rem); }
+  .clip-options h3 { margin: 0 0 .65rem; }
+  #clip-controls .actions { margin-top: .65rem; }
+  #export-progress { display: block; width: min(100%, 22rem); margin-top: .9rem; accent-color: #16684f; }
+  #export-note { margin: 0 0 .7rem; }
   .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
   .studio .secondary { color: var(--ink); background: white; border: 1px solid #758f85; }
   .studio .secondary:hover { background: #e2efe5; }
   .button:disabled { opacity: .55; cursor: default; }
   #studio-status, #file-status { margin: .75rem 0 0; font-variant-numeric: tabular-nums; }
-  #studio-status:empty, #file-status:empty, #clip-status:empty { display: none; }
+  #studio-status:empty, #file-status:empty, #clip-status:empty, #export-note:empty { display: none; }
   .studio .error { color: #a3261b; font-weight: 600; }
   #edit-help p { margin: 0; }
   .studio [hidden] { display: none !important; }
