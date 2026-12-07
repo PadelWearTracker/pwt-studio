@@ -187,7 +187,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .studio-steps { list-style: none; display: grid; gap: 1rem; padding: 0; margin: 0; }
   .step { padding: clamp(1rem, 3vw, 1.25rem); border: 1px solid #c3d0ca; border-radius: .75rem; background: white; }
   .step h2 { font-size: 1.15rem; margin: 0 0 1rem; }
-  .step h3 { font-size: 1rem; margin: 1.25rem 0 .25rem; }
+  .step h3 { font-size: 1rem; font-weight: 600; margin: 1.25rem 0 .25rem; }
   .studio label { display: grid; gap: .45rem; font-weight: 600; }
   .picker { display: flex !important; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; cursor: pointer; }
   .picker:focus-within .button { outline: 3px solid var(--signal); outline-offset: 2px; }
@@ -253,7 +253,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .studio .secondary { color: var(--ink); background: white; border: 1px solid #758f85; }
   .studio .secondary:hover { background: #e2efe5; }
   .button:disabled { opacity: .55; cursor: default; }
-  #studio-status, #file-status { margin: .75rem 0 0; font-variant-numeric: tabular-nums; }
+  #studio-status, #file-status, #clip-status { margin: .75rem 0 0; font-variant-numeric: tabular-nums; }
   #studio-status:empty, #file-status:empty, #clip-status:empty, #export-note:empty { display: none; }
   .studio .error { color: #a3261b; font-weight: 600; }
   #edit-help p { margin: 0; }
