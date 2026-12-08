@@ -1,6 +1,6 @@
 # PWT Studio
 
-Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names and trim the timeline. Studio creates a 1200 × 360 H.264 MP4 scoreboard that you can place over your padel footage in a video editor. Sync it to a local video to get a finished clip of up to 10 minutes instead, with the score drawn on it: 1080 × 1920 for Reels and Shorts or 1920 × 1080 for YouTube. Score files and videos are processed on your device.
+Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names, choose the colors and trim the timeline. Studio creates a 1200 × 360 H.264 MP4 scoreboard that you can place over your padel footage in a video editor. Sync it to a local video to get a finished clip of up to 10 minutes instead, with the score drawn on it: 1080 × 1920 for Reels and Shorts or 1920 × 1080 for YouTube. Score files and videos are processed on your device.
 
 ![Studio showing the example match after the first point, with Team A leading 15–0](docs/studio-preview.png)
 

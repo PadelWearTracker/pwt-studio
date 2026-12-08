@@ -4,7 +4,8 @@ import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
 import { readScoreLink } from '../src/lib/videoScoreLink.ts';
-import { encodingFor, formatFor, needsFraming, videoFormats } from '../src/lib/videoFormats.ts';
+import { boardPalette, contrast, defaultBoardStyle, inkOn } from '../src/lib/boardColors.ts';
+import { boardPlace, edgeMargins, encodingFor, formatFor, needsFraming, videoFormats } from '../src/lib/videoFormats.ts';
 
 const fixture = readFileSync(new URL('../examples/video_score_v1.json', import.meta.url), 'utf8');
 test('render the shared Android export using its recorded duration and score order', () => {
@@ -77,9 +78,33 @@ test('finished videos follow the clip orientation, offer cropping only when it m
   assert.deepEqual([29.97, 59.94, 240].map(encodingFor), [
     { frameRate: undefined, bitrate: 8_000_000 }, { frameRate: undefined, bitrate: 12_000_000 }, { frameRate: 60, bitrate: 12_000_000 },
   ]);
-  for (const { width, height, board, covered } of Object.values(videoFormats)) {
-    assert.ok(board.x >= width * covered.side / 100 && board.y >= height * covered.top / 100, 'the scoreboard starts in the visible area');
-    assert.ok(board.x + board.width <= width * (1 - covered.side / 100), 'the scoreboard ends in the visible area');
+});
+
+test('the scoreboard stays top left in the visible area, at the chosen distance from the edge in landscape', () => {
+  for (const [format, { width, height, covered }] of Object.entries(videoFormats)) {
+    for (const margin of Object.keys(edgeMargins)) {
+      const board = boardPlace(format, margin);
+      assert.ok(board.x >= width * covered.side / 100 && board.y >= height * covered.top / 100, 'the scoreboard starts in the visible area');
+      assert.ok(board.x + board.width <= width * (1 - covered.side / 100), 'the scoreboard ends in the visible area');
+    }
+  }
+  assert.deepEqual(['small', 'medium', 'large'].map(margin => boardPlace('landscape', margin).x), [12, 24, 48]);
+  assert.deepEqual(boardPlace('landscape'), { x: 24, y: 24, width: 720 });
+  assert.deepEqual(boardPlace('vertical', 'small'), boardPlace('vertical', 'large'));
+});
+
+test('scoreboard text stays readable on any pair of colors', () => {
+  const standard = boardPalette(defaultBoardStyle);
+  assert.equal(standard.ink, inkOn('#000000'));
+  assert.equal(standard.pointsInk, defaultBoardStyle.panel);
+  assert.notEqual(inkOn('#ffffff'), inkOn('#000000'));
+  const steps = ['00', '55', '80', 'aa', 'ff'];
+  const colors = steps.flatMap(r => steps.flatMap(g => steps.map(b => '#' + r + g + b)));
+  for (const panel of colors) for (const points of colors) {
+    const { ink, muted, header, pointsInk } = boardPalette({ panel, points });
+    for (const [text, background] of [[ink, panel], [ink, header], [muted, panel], [muted, header], [pointsInk, points]]) {
+      assert.ok(contrast(text, background) >= 3.9, `${text} on ${background}`);
+    }
   }
 });
 
