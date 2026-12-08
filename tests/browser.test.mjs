@@ -21,6 +21,24 @@ after(async () => {
   try { await browser?.close(); } finally { await server?.stop(); }
 });
 
+/** Colors at the given positions, one second into the video offered for download. */
+const framePixels = (page, positions) => page.locator('#download').evaluate(async (link, positions) => {
+  const video = document.createElement('video');
+  video.muted = true;
+  video.src = link.href;
+  // Seeking guarantees a painted frame; right after loading, the canvas can still receive black.
+  await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = reject; });
+  await new Promise(resolve => { video.onseeked = resolve; video.currentTime = 1; });
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0);
+  return positions.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
+}, positions);
+/** Video encoding shifts colors slightly. */
+const near = (actual, expected) => assert.ok(actual.every((value, i) => Math.abs(value - expected[i]) <= 12), `${actual} is not close to ${expected}`);
+
 test('all six language links, the example file and licensing notices work under the project prefix', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -56,7 +74,7 @@ test('the preview draws score changes, and the download starts at the selected p
     panel: [...canvas.getContext('2d').getImageData(5, 65, 1, 1).data],
     points: [...canvas.getContext('2d').getImageData(595, 65, 1, 1).data],
   }));
-  assert.deepEqual(firstFrame, { width: 600, height: 180, panel: [16, 57, 47, 255], points: [167, 236, 205, 255] });
+  assert.deepEqual(firstFrame, { width: 600, height: 180, panel: [8, 56, 33, 255], points: [226, 239, 229, 255] });
   const pixels = () => board.evaluate(canvas => canvas.toDataURL());
   const initial = await pixels();
   await page.locator('#next-point').click();
@@ -83,6 +101,30 @@ test('the preview draws score changes, and the download starts at the selected p
     assert.equal(await video.getDisplayHeight(), 360);
     assert.equal(await input.computeDuration(), 25);
   } finally { input.dispose(); }
+});
+
+test('chosen colors reach the preview and the exported scoreboard, and can be reset', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'en/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  const board = page.locator('#score-board');
+  await board.waitFor({ state: 'visible' });
+  const colors = () => board.evaluate(canvas => [5, 595].map(x => [...canvas.getContext('2d').getImageData(x, 65, 1, 1).data.slice(0, 3)]));
+  const standard = await colors();
+  await page.locator('#panel-color').fill('#ffffff');
+  await page.locator('#points-color').fill('#202080');
+  assert.deepEqual(await colors(), [[255, 255, 255], [32, 32, 128]]);
+
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor({ state: 'visible' });
+  const exported = await framePixels(page, [[10, 130], [1190, 130]]);
+  near(exported[0], [255, 255, 255]);
+  near(exported[1], [32, 32, 128]);
+
+  await page.locator('#reset-colors').click();
+  assert.deepEqual(await colors(), standard);
+  assert.equal(await page.locator('#download').isVisible(), false, 'a video in the old colors is no longer offered');
 });
 
 test('marks set at the current point select the part to export, and a mark past the other starts again', async t => {
@@ -122,7 +164,21 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   assert.notEqual(await page.locator('#export-note').textContent(), '');
 
   await page.locator('#align-clip').click();
+  // The clip is a wide scoreboard, so the top of a landscape frame is black around the score.
+  await page.locator('input[value="landscape"]').check();
+  const left = () => page.locator('#preview').evaluate(preview =>
+    Math.round(1920 * (preview.querySelector('canvas').getBoundingClientRect().left - preview.getBoundingClientRect().left) / preview.clientWidth));
+  assert.equal(await left(), 24);
+  await page.locator('input[value="small"]').check();
+  assert.equal(await left(), 12);
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor({ state: 'visible' });
+  const [outside, inside] = await framePixels(page, [[6, 120], [18, 120]]);
+  near(outside, [0, 0, 0]);
+  near(inside, [8, 56, 33]);
+
   await page.locator('input[value="vertical"]').check();
+  assert.equal(await page.locator('#edge-distance').isVisible(), false);
   assert.equal(await page.locator('#framing').isVisible(), true);
   await page.locator('#generate').click();
   const finishedEvent = page.waitForEvent('download');

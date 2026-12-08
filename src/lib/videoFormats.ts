@@ -1,14 +1,24 @@
 /**
- * Frames of a finished video and where its scoreboard sits, in pixels. In a Reel or a Short the app
- * covers about 14 % of the top, 35 % of the bottom and 6 % of each side; on YouTube, the bottom bar.
+ * Frames of a finished video, in pixels. In a Reel or a Short the app covers about 14 % of the top,
+ * 35 % of the bottom and 6 % of each side; on YouTube, the bottom bar.
  * These margins are approximate: the platforms move their buttons.
  */
 export const videoFormats = {
-  vertical: { width: 1080, height: 1920, board: { x: 65, y: 270, width: 600 }, covered: { top: 14, bottom: 35, side: 6 } },
-  landscape: { width: 1920, height: 1080, board: { x: 48, y: 48, width: 720 }, covered: { top: 0, bottom: 12, side: 0 } },
+  vertical: { width: 1080, height: 1920, covered: { top: 14, bottom: 35, side: 6 } },
+  landscape: { width: 1920, height: 1080, covered: { top: 0, bottom: 12, side: 0 } },
 } as const;
 export type VideoFormat = keyof typeof videoFormats;
 export type Framing = 'contain' | 'cover';
+
+/** Pixels between the scoreboard and the top and left edges of a landscape video. */
+export const edgeMargins = { small: 12, medium: 24, large: 48 } as const;
+export type EdgeMargin = keyof typeof edgeMargins;
+
+/** Where the scoreboard sits. In a vertical video it stays against the area the apps leave visible. */
+export function boardPlace(format: VideoFormat, margin: EdgeMargin = 'medium') {
+  if (format === 'vertical') return { x: 65, y: 270, width: 600 };
+  return { x: edgeMargins[margin], y: edgeMargins[margin], width: 720 };
+}
 
 /** The finished video is built in memory, so keep it to a length a phone or laptop can hold. */
 export const maxFinishedMs = 10 * 60_000;

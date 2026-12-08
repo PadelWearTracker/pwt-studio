@@ -1,7 +1,8 @@
 import {
   ALL_FORMATS, BlobSource, BufferTarget, CanvasSource, Conversion, Input, Mp4OutputFormat, Output, Quality, canEncodeVideo,
 } from 'mediabunny';
-import { encodingFor, videoFormats, type Framing, type VideoFormat } from './videoFormats';
+import type { BoardStyle } from './boardColors';
+import { boardPlace, encodingFor, videoFormats, type EdgeMargin, type Framing, type VideoFormat } from './videoFormats';
 import { scoreAt, scoreIndexAtTime, type ClipRange, type VideoScore } from './videoScore';
 import { drawBoard, panelHeight, panelWidth, type BoardLabels } from './videoScoreBoard';
 
@@ -13,7 +14,7 @@ export function canEncodeScoreMp4() {
   return canEncodeVideo('avc', { ...config, width, height }).catch(() => false);
 }
 
-export async function renderScoreMp4(match: VideoScore, names: string[], range: ClipRange, labels: BoardLabels) {
+export async function renderScoreMp4(match: VideoScore, names: string[], range: ClipRange, labels: BoardLabels, style: BoardStyle) {
   if (!await canEncodeScoreMp4()) throw new Error('unsupported-avc');
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -28,7 +29,7 @@ export async function renderScoreMp4(match: VideoScore, names: string[], range: 
     const index = scoreIndexAtTime(match, startMs);
     let at = startMs, state = scoreAt(match, index).state;
     const add = async (until: number) => {
-      drawBoard(canvas, state, names, labels);
+      drawBoard(canvas, state, names, labels, style);
       await source.add((at - startMs) / 1000, (until - at) / 1000, { keyFrame: true });
     };
     for (const point of match.points.slice(index)) {
@@ -56,22 +57,25 @@ export interface FinishedVideo {
   offsetMs: number;
   format: VideoFormat;
   framing: Framing;
+  margin: EdgeMargin;
+  style: BoardStyle;
   signal: AbortSignal;
   onProgress: (progress: number) => void;
 }
 
 /** Draw the scoreboard on the clip itself. Sound is kept when the browser can carry it over. */
 export async function renderFinishedMp4(match: VideoScore, names: string[], labels: BoardLabels, options: FinishedVideo) {
-  const { clip, range, offsetMs, format, framing, signal, onProgress } = options;
+  const { clip, range, offsetMs, format, framing, margin, style, signal, onProgress } = options;
   const frame = videoFormats[format];
+  const place = boardPlace(format, margin);
   const canvas = document.createElement('canvas');
   canvas.width = frame.width;
   canvas.height = frame.height;
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx) throw new Error('canvas');
   const board = document.createElement('canvas');
-  board.width = frame.board.width;
-  board.height = frame.board.width * panelHeight / panelWidth;
+  board.width = place.width;
+  board.height = place.width * panelHeight / panelWidth;
   let drawn: number | undefined;
 
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(clip) });
@@ -96,11 +100,11 @@ export async function renderFinishedMp4(match: VideoScore, names: string[], labe
         processedHeight: frame.height,
         process: sample => {
           const index = scoreIndexAtTime(match, Math.round(sample.timestamp * 1000) + range.startMs + offsetMs);
-          if (index !== drawn) drawBoard(board, scoreAt(match, drawn = index).state, names, labels);
+          if (index !== drawn) drawBoard(board, scoreAt(match, drawn = index).state, names, labels, style);
           ctx.fillStyle = 'black';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           sample.drawWithFit(ctx, { fit: framing });
-          ctx.drawImage(board, frame.board.x, frame.board.y);
+          ctx.drawImage(board, place.x, place.y);
           return canvas;
         },
       },

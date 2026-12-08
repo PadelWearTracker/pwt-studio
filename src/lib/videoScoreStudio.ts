@@ -5,7 +5,9 @@ import {
 } from './videoScore';
 import { readScoreLink } from './videoScoreLink';
 import { drawBoard } from './videoScoreBoard';
-import { formatFor, maxFinishedMs, maxShortMs, needsFraming, type Framing, type VideoFormat } from './videoFormats';
+import {
+  boardPlace, formatFor, maxFinishedMs, maxShortMs, needsFraming, videoFormats, type EdgeMargin, type Framing, type VideoFormat,
+} from './videoFormats';
 import { canEncodeScoreMp4, renderFinishedMp4, renderScoreMp4 } from './videoScoreMp4';
 
 const maxScoreBytes = 8 * 1024 * 1024;
@@ -23,6 +25,9 @@ export function initStudio() {
   const steps = [...root.querySelectorAll<HTMLElement>('[data-needs-file]')];
   const canvas = $<HTMLCanvasElement>('score-board');
   const names = [...root.querySelectorAll<HTMLInputElement>('.team-name')];
+  const panelColor = $<HTMLInputElement>('panel-color');
+  const pointsColor = $<HTMLInputElement>('points-color');
+  const resetColors = $<HTMLButtonElement>('reset-colors');
   const playhead = $<HTMLInputElement>('playhead');
   const previous = $<HTMLButtonElement>('previous-point');
   const next = $<HTMLButtonElement>('next-point');
@@ -39,7 +44,7 @@ export function initStudio() {
   const preview = $('preview');
   const guides = [...root.querySelectorAll<HTMLCanvasElement>('.guide canvas')];
   const radios = (name: string) => [...root.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)];
-  const formats = radios('video-format'), framings = radios('framing'), kinds = radios('export-kind');
+  const formats = radios('video-format'), framings = radios('framing'), margins = radios('edge-margin'), kinds = radios('export-kind');
   const chosen = (options: HTMLInputElement[]) => options.find(option => option.checked)!;
   const align = $<HTMLButtonElement>('align-clip');
   const removeClip = $<HTMLButtonElement>('remove-clip');
@@ -62,8 +67,8 @@ export function initStudio() {
     return new Intl.NumberFormat(language, { style: 'unit', unit, maximumFractionDigits: 1 }).format(Math.max(0.1, bytes / divisor));
   };
   const controls = [
-    file, tryDemo, ...names, playhead, previous, next, start, end, startHere, endHere, clipFile, removeClip, align,
-    ...formats, ...framings, ...kinds,
+    file, tryDemo, ...names, panelColor, pointsColor, resetColors, playhead, previous, next, start, end, startHere, endHere, clipFile, removeClip, align,
+    ...formats, ...framings, ...margins, ...kinds,
   ];
 
   let match: VideoScore | undefined;
@@ -79,6 +84,7 @@ export function initStudio() {
   let exportFile: File | undefined;
 
   const teamNames = () => names.map(name => name.value.trim() || name.placeholder);
+  const boardStyle = () => ({ panel: panelColor.value, points: pointsColor.value });
   const setStatus = (element: HTMLElement, message: string, error = false) => {
     element.textContent = message;
     element.classList.toggle('error', error);
@@ -133,10 +139,16 @@ export function initStudio() {
     preview.classList.toggle('framed', framed);
     $('video-format').hidden = !framed;
     if (!framed) return preview.removeAttribute('style');
-    const format = chosen(formats);
-    preview.setAttribute('style', format.dataset.style!);
+    const option = chosen(formats);
+    const format = option.value as VideoFormat;
+    const { width, height } = videoFormats[format];
+    const { x, y } = boardPlace(format, chosen(margins).value as EdgeMargin);
+    preview.setAttribute('style', option.dataset.style!);
+    preview.style.setProperty('--board-x', 100 * x / width + '%');
+    preview.style.setProperty('--board-y', 100 * y / height + '%');
     preview.style.setProperty('--framing', chosen(framings).value);
-    $('framing').hidden = !needsFraming(video.videoWidth, video.videoHeight, format.value as VideoFormat);
+    $('framing').hidden = !needsFraming(video.videoWidth, video.videoHeight, format);
+    $('edge-distance').hidden = format === 'vertical';
   }
 
   canEncodeScoreMp4().then(supported => {
@@ -183,7 +195,7 @@ export function initStudio() {
     ].join(', ')).join(' / ');
     startHere.disabled = Boolean(exporting) || localMs >= timelineEnd();
     endHere.disabled = Boolean(exporting) || localMs <= 0;
-    drawBoard(canvas, state, teams, boardLabels);
+    drawBoard(canvas, state, teams, boardLabels, boardStyle());
     for (const guide of guides) guide.getContext('2d')!.drawImage(canvas, 0, 0, guide.width, guide.height);
   }
 
@@ -297,7 +309,12 @@ export function initStudio() {
   window.addEventListener('hashchange', importFragment);
   importFragment();
 
-  for (const name of names) name.addEventListener('input', () => { resetExport(); refresh(); });
+  for (const field of [...names, panelColor, pointsColor]) field.addEventListener('input', () => { resetExport(); refresh(); });
+  resetColors.addEventListener('click', () => {
+    for (const color of [panelColor, pointsColor]) color.value = color.defaultValue;
+    resetExport();
+    refresh();
+  });
   playhead.addEventListener('input', () => seek(playhead.valueAsNumber));
   for (const [button, direction] of [[previous, -1], [next, 1]] as const) {
     button.addEventListener('click', () => {
@@ -333,7 +350,7 @@ export function initStudio() {
       updateExport();
     });
   }
-  for (const option of [...formats, ...framings, ...kinds]) {
+  for (const option of [...formats, ...framings, ...margins, ...kinds]) {
     option.addEventListener('change', () => { resetExport(); refresh(); });
   }
 
@@ -411,9 +428,10 @@ export function initStudio() {
         ? await renderFinishedMp4(match, teamNames(), boardLabels, {
             clip: clip!, range: { ...videoTrim }, offsetMs: offsetMs!, signal: work.signal,
             format: chosen(formats).value as VideoFormat, framing: chosen(framings).value as Framing,
+            margin: chosen(margins).value as EdgeMargin, style: boardStyle(),
             onProgress: value => { progress.value = value; },
           })
-        : { blob: await renderScoreMp4(match, teamNames(), selected, boardLabels), lostSound: false };
+        : { blob: await renderScoreMp4(match, teamNames(), selected, boardLabels, boardStyle()), lostSound: false };
       if (current !== revision) return;
       const name = asFinished ? labels.finishedFile! : videoUrl ? labels.overlayFile!
         : labels.file + (selected.startMs ? '-' + selected.startMs + 'ms' : '');
