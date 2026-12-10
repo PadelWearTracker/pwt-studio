@@ -245,7 +245,13 @@ test('player flags and the recorded or manually supplied server reach the MP4 an
 test('the flag list suggests likely countries, names home nations and remembers the watch wearer', async t => {
   const context = await browser.newContext({ locale: 'fr-FR' });
   const page = await context.newPage(); t.after(() => context.close());
-  await page.goto(home + 'fr/studio/');
+  const url = home + 'fr/studio/';
+  // The hosted Studio permits images from its own origin only.
+  await page.route(url, async route => {
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), 'content-security-policy': "img-src 'self'" } });
+  });
+  await page.goto(url);
   await page.locator('#score-file').setInputFiles(fixture);
   const flag = page.locator('.player-flag');
   const suggested = (i) => flag.nth(i).locator('optgroup').first().locator('option').evaluateAll(options => options.map(o => o.value));
@@ -261,6 +267,17 @@ test('the flag list suggests likely countries, names home nations and remembers 
   ]);
   assert.ok(textLeft >= iconRight + 4, `text starts at ${textLeft}, flag ends at ${iconRight}`);
   assert.equal((await suggested(2))[0], 'JP');
+  await page.locator('.service-settings summary').click();
+  for (const select of [flag.nth(0), page.locator('.service-set select').first()]) {
+    const [appearance, background, arrowWidth] = await select.evaluate(control => [
+      getComputedStyle(control).appearance,
+      getComputedStyle(control).backgroundImage,
+      parseFloat(getComputedStyle(control.parentElement, '::after').borderRightWidth),
+    ]);
+    assert.equal(appearance, 'none');
+    assert.equal(background, 'none');
+    assert.ok(arrowWidth > 0, 'the select retains a dropdown arrow');
+  }
 
   await page.locator('.player-name').nth(0).fill('Inès Martin');
   await page.locator('.player-name').nth(1).fill('Lucía Ruiz');
