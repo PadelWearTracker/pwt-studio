@@ -23,6 +23,8 @@ export function initStudio() {
   const fileStatus = $('file-status');
   const summary = $('score-summary');
   const example = $('score-example');
+  const nameFormat = $('name-format');
+  const playerFields = root.querySelector('.names')!;
   const tryDemo = $<HTMLButtonElement>('try-demo');
   const steps = [...root.querySelectorAll<HTMLElement>('[data-needs-file]')];
   const canvas = $<HTMLCanvasElement>('score-board');
@@ -61,17 +63,22 @@ export function initStudio() {
   const editHelp = $('edit-help');
   const language = document.documentElement.lang;
   const boardLabels = { points: labels.shortPoints!, star: labels.star!, golden: labels.golden! };
-  const players = setupPlayers(root, language, () => { resetExport(); refresh(); });
+  const players = setupPlayers(root, language, () => {
+    resetExport();
+    if (!example.hidden) drawExample();
+    refresh();
+  });
   function drawExample() {
+    const player = (name: string, country: string) => ({ name: players.displayName(name), flag: flagCodes.indexOf(country) });
     const exampleRoster: Roster = {
       atlas: players.atlas, orders: [{ set: 2, firstTeam: 'B', firstA: 2 }],
       teams: [
-        { label: 'A', players: [{ name: 'Inès Martin-Lefèvre', flag: flagCodes.indexOf('FR') }, { name: 'Lucía Fernández Ruiz', flag: flagCodes.indexOf('ES') }] },
-        { label: 'B', players: [{ name: 'Tiago Monteiro Silva', flag: flagCodes.indexOf('PT') }, { name: 'Alba Rossi', flag: flagCodes.indexOf('IT') }] },
+        { label: 'A', players: [player('Inès Martin-Lefèvre', 'FR'), player('Lucía Fernández Ruiz', 'ES')] },
+        { label: 'B', players: [player('Tiago Monteiro Silva', 'PT'), player('Alba Rossi', 'IT')] },
       ],
     };
     drawBoard(example.querySelector('canvas')!, {
-      sets: [[6, 4], [3, 2]], points: [4, 3], tieBreak: false, decidingPoint: false, pointKind: 'AD1',
+      sets: [[6, 4], [3, 2]], points: [2, 3], tieBreak: false, decidingPoint: false,
     }, exampleRoster, boardLabels);
   }
   drawExample();
@@ -281,6 +288,8 @@ export function initStudio() {
     match = undefined;
     steps.forEach(step => step.hidden = true);
     example.hidden = false;
+    example.before(nameFormat);
+    drawExample();
     summary.hidden = true;
     fileName.textContent = name;
     setStatus(fileStatus, '');
@@ -302,6 +311,7 @@ export function initStudio() {
       matchTrim = { startMs: 0, endMs: clipEndMs(parsed) };
       players.reset(parsed);
       example.hidden = true;
+      playerFields.after(nameFormat);
       summary.hidden = false;
       steps.forEach(step => step.hidden = false);
       refresh();

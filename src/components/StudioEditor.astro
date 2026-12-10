@@ -2,6 +2,7 @@
 import flagAtlas from '../assets/flags.webp?url';
 import { message, type Language } from '../data/messages';
 import { defaultBoardStyle } from '../lib/boardColors';
+import { nameFormats, overlayName } from '../lib/playerNames';
 import { boardPlace, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
 
 interface Props { language: Language; exampleHref?: string }
@@ -77,9 +78,19 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   <ul class="studio-steps">
     <li class="step">
       <h2>{message(language, 'studio.scoreFile')}</h2>
-      <div class="example" id="score-example" style={frameStyle('landscape')} aria-hidden="true">
-        <canvas width="600" height="180"></canvas>
-      </div>
+      <fieldset class="name-format" id="name-format">
+        <legend>{message(language, 'studio.nameFormat')}</legend>
+        <div>{nameFormats.map(format => <label>
+          <input type="radio" name="name-format" value={format} checked={format === 'given'} />
+          <span>{message(language, `studio.nameFormat.${format}`)}<small>{overlayName('Inès Martin-Lefèvre', format)}</small></span>
+        </label>)}</div>
+      </fieldset>
+      <figure id="score-example">
+        <figcaption>{message(language, 'studio.youtubePreview')}<small>16:9 · 1920 × 1080</small></figcaption>
+        <div class="example" style={frameStyle('landscape')} aria-hidden="true">
+          <canvas width="600" height="180"></canvas>
+        </div>
+      </figure>
       <div class="actions">
         <label class="picker">
           <input id="score-file" class="sr-only" type="file" accept=".json,application/json" />
@@ -246,6 +257,15 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   input { font: inherit; max-width: 100%; min-width: 0; }
   input[type=text] { min-height: 44px; padding: .55rem .65rem; border: 1px solid #758f85; border-radius: .35rem; background: white; color: #122e2a; }
   .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; margin: 0 0 1rem; }
+  .name-format { border: 0; min-width: 0; padding: 0; margin: 0 0 1rem; }
+  .name-format legend { padding: 0; margin-bottom: .55rem; font-weight: 600; }
+  .name-format > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .5rem; }
+  .name-format label { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .5rem .65rem; border: 1px solid #c3d0ca; border-radius: .5rem; cursor: pointer; }
+  .name-format label:has(:checked) { border-color: #16684f; background: #e8f3ed; }
+  .name-format input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: #16684f; }
+  .name-format small, #score-example small { display: block; color: var(--muted); font-weight: 400; }
+  #score-example { margin: 0; }
+  #score-example figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; margin-bottom: .35rem; font-weight: 600; }
   .team, .service-set { border: 0; min-width: 0; padding: 0; margin: 0; }
   .team legend, .service-set legend { padding: 0; margin-bottom: .4rem; font-weight: 600; }
   .player { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .85fr); gap: .35rem; margin-bottom: .35rem; }

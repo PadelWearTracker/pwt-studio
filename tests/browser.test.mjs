@@ -61,6 +61,41 @@ test('all six language links, the example file and licensing notices work under 
   assert.match(licenses, /Mozilla Public License Version 2\.0/);
 });
 
+test('one name format follows the example into the editor and export, preserving entered names', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    window.drawnNames = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      window.drawnNames.push([this.canvas.width, text]);
+      return draw.call(this, text, ...args);
+    };
+  });
+  await page.goto(home + 'fr/studio/');
+  const format = value => page.locator(`input[name="name-format"][value="${value}"]`);
+  const drew = (width, name) => page.waitForFunction(([w, n]) => window.drawnNames.some(([pw, pn]) => pw === w && pn === n), [width, name]);
+  assert.equal(await format('given').isChecked(), true);
+  await drew(600, 'L. Fernández Ruiz');
+  await format('family').check();
+  await drew(600, 'Lucía F.');
+  await page.locator('#try-demo').click();
+  const player = page.locator('.player-name').first();
+  await player.fill('Émilie de Souza');
+  await drew(600, 'Émilie D.');
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor();
+  await drew(1200, 'Émilie D.');
+  await format('full').check();
+  await drew(600, 'Émilie de Souza');
+  assert.equal(await page.locator('#download').isVisible(), false);
+  assert.equal(await player.inputValue(), 'Émilie de Souza');
+  await page.locator('#score-file').setInputFiles(fixture);
+  await format('given').check();
+  await drew(600, 'É. de Souza');
+  assert.equal(await player.inputValue(), 'Émilie de Souza');
+});
+
 test('the preview draws score changes, and the download starts at the selected point', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -173,9 +208,10 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   assert.equal(await left(), 12);
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
-  const [outside, inside] = await framePixels(page, [[6, 120], [18, 120]]);
+  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 120], [18, 120], [496, 120]]);
   near(outside, [0, 0, 0]);
   near(inside, [8, 56, 33]);
+  near(rightOfBoard, [0, 0, 0]);
 
   await page.locator('input[value="vertical"]').check();
   assert.equal(await page.locator('#edge-distance').isVisible(), false);
