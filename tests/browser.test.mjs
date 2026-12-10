@@ -212,3 +212,32 @@ test('a browser without an encoder can preview the score and explains why export
   assert.equal(await page.locator('#generate').isDisabled(), true);
   assert.equal(await page.locator('#download').isVisible(), false);
 });
+
+test('player flags and the recorded or manually supplied server reach the MP4 and reset on import', async t => {
+  const page = await browser.newPage(); t.after(() => page.close());
+  await page.goto(home + 'en/studio/');
+  const data = JSON.parse(await readFile(fixture, 'utf8'));
+  data.serviceOrders = [{ set: 1, firstTeam: 'A', firstA: 2 }];
+  await page.locator('#score-file').setInputFiles({name:'service.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(data))});
+  const player = page.locator('.player-name').nth(1);
+  await player.fill('Fernández Ruiz');
+  await page.locator('.player-flag').nth(1).selectOption('FR');
+  const description = page.locator('#score-description');
+  assert.match(await description.textContent(), /Serving · Fernández Ruiz/);
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor({ state:'visible' });
+  const [ball, flag] = await framePixels(page, [[866,176],[46,175]]);
+  near(ball,[222,245,127]);
+  near(flag,[255,255,255]);
+
+  await page.locator('#score-file').setInputFiles(fixture);
+  assert.equal(await player.inputValue(), '');
+  assert.equal(await page.locator('.player-flag').nth(1).inputValue(), '');
+  assert.doesNotMatch(await description.textContent(), /Serving/);
+  await page.locator('.service-settings summary').click();
+  const order = page.locator('.service-set').first().locator('select');
+  await order.nth(0).selectOption('B');
+  assert.match(await description.textContent(), /Serving · Team B/);
+  await order.nth(2).selectOption('1');
+  assert.match(await description.textContent(), /Serving · Left opponent/);
+});

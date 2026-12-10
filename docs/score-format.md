@@ -15,6 +15,8 @@ The [synthetic example](../examples/video_score_v1.json) records three points ac
 | `points` | An array in recorded order. Each point has a unique nonempty string `id`, a millisecond offset `atMs`, a `winner` of `"A"` or `"B"`, and the board `scoreAfter`. Point times may repeat and must be nondecreasing. When duration is known, each point is at or before the end. |
 | `ruleChanges` | An array of entries with `atMs`, `afterPoints` (0 through the total number of points), and the new `pointRule`. Both counts are non-negative integers. |
 
+Optional `serviceOrders` entries identify a set (1–3, unique) and its `firstTeam` (A or B). Optional `firstA` and `firstB` identify that pair's first server (1 or 2). A1 is the recorder, A2 the partner, B1 the left opponent and B2 the right opponent. An omitted player or order is unknown. Names and flags are entered in Studio.
+
 Each board has a `sets` array with one to three pairs of game counts, the booleans `tieBreak` and `decidingPoint`, and `points`. Ordinary points are a pair of counts from 0 to 4, displayed as 0, 15, 30, 40 and AD. Tie-break points are a pair of numeric counts. A completed board may use `null` for points.
 
 Studio displays the supplied board for each point. Selecting a starting point makes its score the first frame and its timestamp zero in the MP4. If there is no recorded time after the last point, the renderer holds the final score for two seconds.

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
+import { nextServer, pointLabel, parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
 import { readScoreLink } from '../src/lib/videoScoreLink.ts';
 import { boardPalette, contrast, defaultBoardStyle, inkOn } from '../src/lib/boardColors.ts';
 import { boardPlace, edgeMargins, encodingFor, formatFor, needsFraming, videoFormats } from '../src/lib/videoFormats.ts';
@@ -115,5 +115,41 @@ test('every language has the same messages with the same arguments', () => {
     const catalog = read(language);
     assert.deepEqual(Object.keys(catalog).sort(), Object.keys(english).sort(), language);
     for (const [key, text] of Object.entries(catalog)) assert.deepEqual(text.match(/\{\d+\}/g), english[key].match(/\{\d+\}/g), `${language} ${key}`);
+  }
+});
+
+test('numbered advantages survive trims, reset by game, and follow the effective rule', () => {
+  const data = JSON.parse(fixture);
+  const values = [[3,3],[4,3],[3,3],[3,4],[3,3],[0,0],[3,3],[4,3],[0,0],[3,3],[4,3]];
+  data.pointRule = 'STAR_POINT';
+  data.ruleChanges = [{ atMs: 9, afterPoints: 9, pointRule: 'ADVANTAGE' }];
+  data.points = values.map((points,i) => ({ id: String(i), atMs: i+1, winner: 'A',
+    scoreAfter: { ...data.initial, points, decidingPoint: i === 4 } }));
+  const match = parseVideoScore(JSON.stringify(data));
+  assert.deepEqual(match.points.map(p => p.scoreAfter.pointKind), [
+    undefined,'AD1',undefined,'AD2','SP',undefined,undefined,'AD1',undefined,undefined,undefined,
+  ]);
+  assert.equal(pointLabel(scoreAt(match, 4).state, 1), 'AD2');
+  data.pointRule = 'GOLDEN_POINT';
+  assert.equal(parseVideoScore(JSON.stringify(data)).points[4].scoreAfter.pointKind, 'GP');
+  data.ruleChanges = [];
+  data.pointRule = 'STAR_POINT';
+  assert.equal(parseVideoScore(JSON.stringify(data)).points[7].scoreAfter.pointKind, 'AD1');
+});
+
+test('service rotation uses the current set, honors team-only records and changes after the first tie-break point', () => {
+  const file = JSON.parse(fixture);
+  file.serviceOrders = [{ set: 1, firstTeam: 'B', firstA: 1, firstB: 2 }, { set: 2, firstTeam: 'A' }];
+  const { serviceOrders: orders, initial } = parseVideoScore(JSON.stringify(file));
+  assert.deepEqual([0,1,2,3].map(game => nextServer({...initial,sets:[[game,0]]},orders)), [
+    {team:1,player:1},{team:0,player:0},{team:1,player:0},{team:0,player:1},
+  ]);
+  const tb = { ...initial, sets: [[6,6]], tieBreak: true };
+  assert.deepEqual([0,1,2,3,4,5].map(n => nextServer({...tb,points:[n,0]},orders).player), [1,0,0,0,0,1]);
+  assert.deepEqual(nextServer({...initial,sets:[[6,4],[0,0]]},orders), {team:0,player:undefined});
+  assert.equal(nextServer({...initial,points:null},orders), undefined);
+  assert.equal(nextServer(initial,[]), undefined);
+  for (const invalid of [[{set:1,firstTeam:'C'}], [{set:1,firstTeam:'A',firstA:0}], [orders[0],orders[0]]]) {
+    assert.throws(() => parseVideoScore(JSON.stringify({...file,serviceOrders:invalid})));
   }
 });

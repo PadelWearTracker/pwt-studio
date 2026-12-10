@@ -94,5 +94,18 @@
   "studio.placement": "Onde colocar o marcador",
   "studio.placementHint": "Os botões e as legendas podem tapar as zonas escuras. No canto superior esquerdo, o marcador fica visível.",
   "studio.overlayFilename": "marcador-sobreposicao",
-  "studio.finishedFilename": "jogo-com-marcador"
+  "studio.finishedFilename": "jogo-com-marcador",
+  "studio.recorder": "Jogador com relógio",
+  "studio.partner": "Parceiro",
+  "studio.opponentLeft": "Adversário da esquerda",
+  "studio.opponentRight": "Adversário da direita",
+  "studio.flag": "Bandeira de nacionalidade",
+  "studio.noFlag": "Sem bandeira",
+  "studio.serviceOrder": "Ordem de serviço por set",
+  "studio.firstTeam": "Primeira equipa a servir",
+  "studio.firstServer": "Primeiro servidor",
+  "studio.unknown": "Desconhecido",
+  "studio.serving": "Ao serviço",
+  "studio.star": "Star Point",
+  "studio.golden": "Ponto de ouro"
 }

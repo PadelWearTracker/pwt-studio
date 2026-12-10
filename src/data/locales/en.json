@@ -94,5 +94,18 @@
   "studio.placement": "Where to place the scoreboard",
   "studio.placementHint": "Buttons and captions can cover the shaded areas. Top left stays visible.",
   "studio.overlayFilename": "scoreboard-overlay",
-  "studio.finishedFilename": "match-with-score"
+  "studio.finishedFilename": "match-with-score",
+  "studio.recorder": "Recorder",
+  "studio.partner": "Partner",
+  "studio.opponentLeft": "Left opponent",
+  "studio.opponentRight": "Right opponent",
+  "studio.flag": "Nationality flag",
+  "studio.noFlag": "No flag",
+  "studio.serviceOrder": "Service order by set",
+  "studio.firstTeam": "First serving team",
+  "studio.firstServer": "First server",
+  "studio.unknown": "Unknown",
+  "studio.serving": "Serving",
+  "studio.star": "Star Point",
+  "studio.golden": "Golden Point"
 }

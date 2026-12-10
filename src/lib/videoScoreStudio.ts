@@ -1,10 +1,12 @@
 import demo from '../../examples/video_score_v1.json?raw';
 import {
   adjacentPointTime, clipEndMs, durationText, elapsed, parseVideoScore, pointLabel,
-  recordedMs, scoreAt, scoreIndexAtTime, setsText, type Board, type ClipRange, type VideoScore,
+  nextServer, recordedMs, scoreAt, scoreIndexAtTime, setsText, type Board, type ClipRange, type VideoScore,
 } from './videoScore';
 import { readScoreLink } from './videoScoreLink';
-import { drawBoard } from './videoScoreBoard';
+import { drawBoard, type Roster } from './videoScoreBoard';
+import { setupPlayers } from './studioPlayers';
+import { flagCodes } from './flags';
 import {
   boardPlace, formatFor, maxFinishedMs, maxShortMs, needsFraming, videoFormats, type EdgeMargin, type Framing, type VideoFormat,
 } from './videoFormats';
@@ -24,7 +26,6 @@ export function initStudio() {
   const tryDemo = $<HTMLButtonElement>('try-demo');
   const steps = [...root.querySelectorAll<HTMLElement>('[data-needs-file]')];
   const canvas = $<HTMLCanvasElement>('score-board');
-  const names = [...root.querySelectorAll<HTMLInputElement>('.team-name')];
   const panelColor = $<HTMLInputElement>('panel-color');
   const pointsColor = $<HTMLInputElement>('points-color');
   const resetColors = $<HTMLButtonElement>('reset-colors');
@@ -59,7 +60,23 @@ export function initStudio() {
   const status = $('studio-status');
   const editHelp = $('edit-help');
   const language = document.documentElement.lang;
-  const boardLabels = { set: labels.set!.toLocaleUpperCase(language), points: labels.shortPoints! };
+  const boardLabels = { points: labels.shortPoints!, star: labels.star!, golden: labels.golden! };
+  const players = setupPlayers(root, language, () => { resetExport(); refresh(); });
+  function drawExample() {
+    const exampleRoster: Roster = {
+      atlas: players.atlas, orders: [{ set: 2, firstTeam: 'B', firstA: 2 }],
+      teams: [
+        { label: 'A', players: [{ name: 'Inès Martin-Lefèvre', flag: flagCodes.indexOf('FR') }, { name: 'Lucía Fernández Ruiz', flag: flagCodes.indexOf('ES') }] },
+        { label: 'B', players: [{ name: 'Tiago Monteiro Silva', flag: flagCodes.indexOf('PT') }, { name: 'Alba Rossi', flag: flagCodes.indexOf('IT') }] },
+      ],
+    };
+    drawBoard(example.querySelector('canvas')!, {
+      sets: [[6, 4], [3, 2]], points: [4, 3], tieBreak: false, decidingPoint: false, pointKind: 'AD1',
+    }, exampleRoster, boardLabels);
+  }
+  drawExample();
+  players.atlas.addEventListener('load', () => { drawExample(); refresh(); });
+
   const singlePoint = labels.point!.toLocaleLowerCase(language);
   const decimal = new Intl.NumberFormat(language).formatToParts(1.5).find(part => part.type === 'decimal')?.value ?? '.';
   const sizeText = (bytes: number) => {
@@ -67,7 +84,7 @@ export function initStudio() {
     return new Intl.NumberFormat(language, { style: 'unit', unit, maximumFractionDigits: 1 }).format(Math.max(0.1, bytes / divisor));
   };
   const controls = [
-    file, tryDemo, ...names, panelColor, pointsColor, resetColors, playhead, previous, next, start, end, startHere, endHere, clipFile, removeClip, align,
+    file, tryDemo, ...players.controls, panelColor, pointsColor, resetColors, playhead, previous, next, start, end, startHere, endHere, clipFile, removeClip, align,
     ...formats, ...framings, ...margins, ...kinds,
   ];
 
@@ -83,7 +100,6 @@ export function initStudio() {
   let exporting: AbortController | undefined;
   let exportFile: File | undefined;
 
-  const teamNames = () => names.map(name => name.value.trim() || name.placeholder);
   const boardStyle = () => ({ panel: panelColor.value, points: pointsColor.value });
   const setStatus = (element: HTMLElement, message: string, error = false) => {
     element.textContent = message;
@@ -163,7 +179,7 @@ export function initStudio() {
       labels.set + ' ' + set,
       state.sets.at(-1)!.join('–'),
       state.points === null ? labels.finished : undefined,
-      state.tieBreak ? labels.tieBreak : state.decidingPoint ? labels.deciding : undefined,
+      state.tieBreak ? labels.tieBreak : state.pointKind === 'SP' ? labels.star : state.pointKind === 'GP' ? labels.golden : state.decidingPoint ? labels.deciding : undefined,
       state.points === null ? undefined : [pointLabel(state, 0), pointLabel(state, 1)].join('–'),
     ].filter(Boolean).join(' · ');
   }
@@ -187,15 +203,18 @@ export function initStudio() {
     next.disabled = Boolean(exporting) || adjacentTime(localMs, 1) === undefined;
     time.value = [timecode(localMs), localMs + (offsetMs ?? 0) === 0 ? labels.initial : undefined, scoreText(state)].filter(Boolean).join(' · ');
     playhead.setAttribute('aria-valuetext', time.value);
-    const teams = teamNames();
-    const pointsHeading = state.tieBreak ? labels.tieBreak : state.decidingPoint ? labels.deciding : labels.points;
-    $<HTMLOutputElement>('score-description').value = teams.map((name, i) => [
-      name, ...state.sets.map((set, index) => `${labels.set} ${index + 1} · ${set[i]}`),
+    const roster = players.roster;
+    const server = nextServer(state, roster.orders);
+    const pointsHeading = state.tieBreak ? labels.tieBreak : state.pointKind === 'SP' ? labels.star :
+      state.pointKind === 'GP' ? labels.golden : state.decidingPoint ? labels.deciding : labels.points;
+    $<HTMLOutputElement>('score-description').value = roster.teams.map((team, i) => [
+      team.label, team.players.map(player => player.name).join(' / '),
+      ...(server?.team === i ? [labels.serving + ' · ' + (server.player === undefined ? team.label : team.players[server.player].name)] : []), ...state.sets.map((set, index) => `${labels.set} ${index + 1} · ${set[i]}`),
       ...(state.points ? [`${pointsHeading} · ${pointLabel(state, i)}`] : []),
     ].join(', ')).join(' / ');
     startHere.disabled = Boolean(exporting) || localMs >= timelineEnd();
     endHere.disabled = Boolean(exporting) || localMs <= 0;
-    drawBoard(canvas, state, teams, boardLabels, boardStyle());
+    drawBoard(canvas, state, roster, boardLabels, boardStyle());
     for (const guide of guides) guide.getContext('2d')!.drawImage(canvas, 0, 0, guide.width, guide.height);
   }
 
@@ -281,7 +300,7 @@ export function initStudio() {
       ].filter(Boolean).join(' · ');
       matchTime = 0;
       matchTrim = { startMs: 0, endMs: clipEndMs(parsed) };
-      for (const field of names) field.value = '';
+      players.reset(parsed);
       example.hidden = true;
       summary.hidden = false;
       steps.forEach(step => step.hidden = false);
@@ -309,7 +328,7 @@ export function initStudio() {
   window.addEventListener('hashchange', importFragment);
   importFragment();
 
-  for (const field of [...names, panelColor, pointsColor]) field.addEventListener('input', () => { resetExport(); refresh(); });
+  for (const field of [panelColor, pointsColor]) field.addEventListener('input', () => { resetExport(); refresh(); });
   resetColors.addEventListener('click', () => {
     for (const color of [panelColor, pointsColor]) color.value = color.defaultValue;
     resetExport();
@@ -424,14 +443,16 @@ export function initStudio() {
     // A phone that locks its screen suspends the page, and the export with it.
     const wakeLock = asFinished ? navigator.wakeLock?.request('screen').catch(() => undefined) : undefined;
     try {
+      const roster = players.roster;
+      if (roster.teams.some(team => team.players.some(player => player.flag >= 0))) await roster.atlas.decode();
       const { blob, lostSound } = asFinished
-        ? await renderFinishedMp4(match, teamNames(), boardLabels, {
+        ? await renderFinishedMp4(match, roster, boardLabels, {
             clip: clip!, range: { ...videoTrim }, offsetMs: offsetMs!, signal: work.signal,
             format: chosen(formats).value as VideoFormat, framing: chosen(framings).value as Framing,
             margin: chosen(margins).value as EdgeMargin, style: boardStyle(),
             onProgress: value => { progress.value = value; },
           })
-        : { blob: await renderScoreMp4(match, teamNames(), selected, boardLabels, boardStyle()), lostSound: false };
+        : { blob: await renderScoreMp4(match, roster, selected, boardLabels, boardStyle()), lostSound: false };
       if (current !== revision) return;
       const name = asFinished ? labels.finishedFile! : videoUrl ? labels.overlayFile!
         : labels.file + (selected.startMs ? '-' + selected.startMs + 'ms' : '');
