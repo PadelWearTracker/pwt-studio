@@ -38,6 +38,8 @@ npm run build:pages
 npm run test:browser
 ```
 
+The flag list lives in `src/lib/flags.ts`. After changing it, run `npm run flags` (it uses the same Chrome) to redraw `src/assets/flags.webp` from the pinned flag-icons package.
+
 The standalone pages and the PadelWear website can use the same editor. Import
 `src/components/StudioEditor.astro` inside the host layout and pass its
 `language`. The optional `exampleHref` links to an example served by the host.

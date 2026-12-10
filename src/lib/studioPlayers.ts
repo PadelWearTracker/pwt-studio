@@ -1,6 +1,32 @@
-import { flagCodes } from './flags';
+import { flagCodes, flagColumns } from './flags';
 import type { Roster } from './videoScoreBoard';
 import type { ServiceOrder, VideoScore } from './videoScore';
+
+// Countries where padel is played most, offered after the flags already chosen and the visitor's own country.
+const padelCountries = ['ES', 'AR', 'IT', 'FR', 'PT', 'BR', 'BE', 'NL', 'SE', 'GB'];
+const suggestionCount = 10;
+// Only the watch wearer is remembered: the same person exports every match recorded on their watch.
+const recorderKey = 'pwt-studio.recorder';
+
+function regionOf(tag: string) {
+  try { return new Intl.Locale(tag).maximize().region; } catch { return undefined; }
+}
+
+function loadRecorder(): { name: string; flag: string } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(recorderKey) ?? 'null');
+    return { name: typeof saved?.name === 'string' ? saved.name : '', flag: flagCodes.includes(saved?.flag) ? saved.flag : '' };
+  } catch {
+    return { name: '', flag: '' };
+  }
+}
+
+function saveRecorder(name: string, flag: string) {
+  try {
+    if (name || flag) localStorage.setItem(recorderKey, JSON.stringify({ name, flag }));
+    else localStorage.removeItem(recorderKey);
+  } catch { /* Private windows can refuse storage; the names still work for this visit. */ }
+}
 
 export function setupPlayers(root: HTMLElement, language: string, changed: () => void) {
   const atlas = root.querySelector<HTMLImageElement>('#flag-atlas')!;
@@ -10,11 +36,32 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
   const setFields = [...root.querySelectorAll<HTMLFieldSetElement>('.service-set')];
   const orders = setFields.map(set => [...set.querySelectorAll('select')]);
   const regions = new Intl.DisplayNames([language], { type: 'region' });
-  const options = document.createDocumentFragment();
-  flagCodes.map(code => ({ code, label: regions.of(code) ?? code }))
+  const ownNames: Record<string, string> = JSON.parse(atlas.dataset.names ?? '{}');
+  const label = (code: string) => ownNames[code] ?? regions.of(code) ?? code;
+  const homeRegions = [regionOf(navigator.language), regionOf(language)];
+
+  const all = document.createElement('optgroup');
+  all.label = atlas.dataset.all ?? '';
+  flagCodes.map(code => ({ code, label: label(code) }))
     .sort((a, b) => a.label.localeCompare(b.label, language))
-    .forEach(({ code, label }) => options.append(new Option(label, code)));
-  flags.forEach(select => select.append(options.cloneNode(true)));
+    .forEach(({ code, label }) => all.append(new Option(label, code)));
+  const suggested = flags.map(select => {
+    const group = document.createElement('optgroup');
+    group.label = atlas.dataset.suggested ?? '';
+    select.append(group, all.cloneNode(true));
+    return group;
+  });
+
+  // Flags chosen for other players come first, so teammates from the same country are one tap away.
+  function suggest() {
+    const codes = [...new Set([...flags.map(select => select.value), ...homeRegions, ...padelCountries])]
+      .filter((code): code is string => !!code && flagCodes.includes(code)).slice(0, suggestionCount);
+    flags.forEach((select, i) => {
+      const value = select.value;
+      suggested[i].replaceChildren(...codes.map(code => new Option(label(code), code)));
+      select.value = value;
+    });
+  }
 
   function read(): Roster {
     const teams = fields.map((field, team) => ({
@@ -38,16 +85,22 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
 
   function showFlag(select: HTMLSelectElement) {
     const i = flagCodes.indexOf(select.value);
+    const rows = Math.ceil(flagCodes.length / flagColumns);
     select.parentElement!.classList.toggle('has-flag', i >= 0);
     const icon = select.previousElementSibling as HTMLElement;
     icon.style.backgroundImage = i >= 0 ? 'url("' + atlas.src + '")' : '';
-    icon.style.backgroundSize = '1600% 1600%';
-    icon.style.backgroundPosition = (i % 16 / 15 * 100) + '% ' + (Math.floor(i / 16) / 15 * 100) + '%';
+    icon.style.backgroundSize = `${flagColumns * 100}% ${rows * 100}%`;
+    icon.style.backgroundPosition = (i % flagColumns / (flagColumns - 1) * 100) + '% ' + (Math.floor(i / flagColumns) / (rows - 1) * 100) + '%';
   }
+  suggest();
   let roster = read();
   function update() { roster = read(); changed(); }
-  names.forEach(field => field.addEventListener('input', update));
-  flags.forEach(select => select.addEventListener('change', () => { showFlag(select); update(); }));
+  const remember = () => saveRecorder(names[0].value.trim(), flags[0].value);
+  names.forEach((field, i) => field.addEventListener('input', () => { if (i === 0) remember(); update(); }));
+  flags.forEach((select, i) => select.addEventListener('change', () => {
+    if (i === 0) remember();
+    showFlag(select); suggest(); update();
+  }));
   orders.flat().forEach(select => select.addEventListener('change', update));
 
   return {
@@ -55,7 +108,12 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
     get roster() { return roster; },
     reset(match: VideoScore) {
       names.forEach(input => { input.value = ''; });
-      flags.forEach(select => { select.value = ''; showFlag(select); });
+      flags.forEach(select => { select.value = ''; });
+      const recorder = loadRecorder();
+      names[0].value = recorder.name;
+      flags[0].value = recorder.flag;
+      flags.forEach(showFlag);
+      suggest();
       const count = (match.points.at(-1)?.scoreAfter ?? match.initial).sets.length;
       orders.forEach(([team, a, b], i) => {
         setFields[i].hidden = i >= count;

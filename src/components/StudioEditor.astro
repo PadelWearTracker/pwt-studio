@@ -21,6 +21,12 @@ const margins: { id: EdgeMargin; label: string }[] = [
 ];
 const { panel, points } = defaultBoardStyle;
 const slots = [['studio.recorder', 'studio.partner'], ['studio.opponentLeft', 'studio.opponentRight']] as const;
+// Flags without an ISO country code, so the browser cannot name them.
+const flagNames = {
+  'GB-ENG': message(language, 'studio.flagEngland'),
+  'GB-SCT': message(language, 'studio.flagScotland'),
+  'GB-WLS': message(language, 'studio.flagWales'),
+};
 // Where the scoreboard sits, and what the apps cover, as shares of the frame.
 const frameStyle = (format: VideoFormat) => {
   const { width, height, covered } = videoFormats[format], board = boardPlace(format);
@@ -89,12 +95,13 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
 
     <li class="step" data-needs-file hidden>
       <h2>{message(language, 'studio.customize')}</h2>
-      <img id="flag-atlas" src={flagAtlas} alt="" hidden />
+      <img id="flag-atlas" src={flagAtlas} alt="" hidden data-suggested={message(language, 'studio.suggestedFlags')}
+        data-all={message(language, 'studio.allFlags')} data-names={JSON.stringify(flagNames)} />
       <div class="names">{teams.map((team, index) => <fieldset class="team" data-team-label={team.name}>
         <legend>{team.label}</legend>
         {slots[index].map(key => <div class="player">
           <input class="player-name" type="text" maxlength="44" aria-label={message(language, key)} placeholder={message(language, key)} />
-          <label class="flag-picker">
+          <label class="flag-picker select-field">
             <span class="sr-only">{message(language, 'studio.flag')} · {message(language, key)}</span>
             <span class="flag-icon" aria-hidden="true"></span>
             <select class="player-flag"><option value="">{message(language, 'studio.noFlag')}</option></select>
@@ -105,12 +112,12 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
         <summary>{message(language, 'studio.serviceOrder')}</summary>
         {[1, 2, 3].map(set => <fieldset class="service-set" hidden>
           <legend>{message(language, 'studio.set')} {set}</legend>
-          <label>{message(language, 'studio.firstTeam')}
+          <label class="select-field">{message(language, 'studio.firstTeam')}
             <select><option value="">{message(language, 'studio.unknown')}</option>
               {teams.map((team, i) => <option value={i === 0 ? 'A' : 'B'}>{team.name}</option>)}
             </select>
           </label>
-          {teams.map((team, i) => <label>{message(language, 'studio.firstServer')} · {team.name}
+          {teams.map((team, i) => <label class="select-field">{message(language, 'studio.firstServer')} · {team.name}
             <select><option value="">{message(language, 'studio.unknown')}</option>
               {slots[i].map((key, slot) => <option value={slot + 1}>{message(language, key)}</option>)}
             </select>
@@ -242,10 +249,18 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .team, .service-set { border: 0; min-width: 0; padding: 0; margin: 0; }
   .team legend, .service-set legend { padding: 0; margin-bottom: .4rem; font-weight: 600; }
   .player { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .85fr); gap: .35rem; margin-bottom: .35rem; }
-  .studio select { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; font: inherit; color: #122e2a; background: white; border: 1px solid #758f85; border-radius: .35rem; }
-  .flag-picker { position: relative; }
-  .flag-icon { position: absolute; left: .45rem; top: 50%; transform: translateY(-50%); width: 1.1rem; height: 1.1rem; border-radius: 50%; pointer-events: none; }
-  .flag-picker.has-flag select { padding-left: 1.85rem; }
+  /* Drawn arrow: Safari ignores the padding of a native list, which put the flag over the country name. */
+  .studio select { appearance: none; box-sizing: border-box; width: 100%; min-width: 0; height: 44px; padding: 0 1.9rem 0 .65rem; font: inherit; font-weight: 400; text-overflow: ellipsis; color: #122e2a;
+    background: white; border: 1px solid #758f85; border-radius: .35rem; cursor: pointer; }
+  .studio option, .studio optgroup { color: #122e2a; }
+  .select-field { position: relative; }
+  .select-field select { align-self: end; }
+  .select-field::after { content: ''; position: absolute; right: .85rem; bottom: 20px; width: .45rem; height: .45rem;
+    border: solid #122e2a; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+  .flag-icon { position: absolute; left: .55rem; top: 50%; transform: translateY(-50%); width: 1.1rem; height: 1.1rem; border-radius: 50%; pointer-events: none; }
+  .has-flag .flag-icon { box-shadow: inset 0 0 0 1px #12302a40; }
+  .flag-picker.has-flag select { padding-left: 2.05rem; }
+  .flag-picker:not(.has-flag) select { color: var(--muted, #526458); }
   .service-settings { margin-bottom: 1rem; }
   .service-settings summary { cursor: pointer; font-weight: 600; }
   .service-set { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .5rem; margin: .75rem 0; }
