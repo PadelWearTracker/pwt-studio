@@ -241,3 +241,33 @@ test('player flags and the recorded or manually supplied server reach the MP4 an
   await order.nth(2).selectOption('1');
   assert.match(await description.textContent(), /Serving · Left opponent/);
 });
+
+test('the flag list suggests likely countries, names home nations and remembers the watch wearer', async t => {
+  const context = await browser.newContext({ locale: 'fr-FR' });
+  const page = await context.newPage(); t.after(() => context.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  const flag = page.locator('.player-flag');
+  const suggested = (i) => flag.nth(i).locator('optgroup').first().locator('option').evaluateAll(options => options.map(o => o.value));
+  assert.equal((await suggested(1))[0], 'FR');
+  assert.equal(await flag.nth(1).locator('option[value="GB-SCT"]').last().textContent(), 'Écosse');
+  assert.equal(await flag.nth(1).locator('option[value="PC"], option[value="AQ"]').count(), 0);
+
+  // The country name starts after the round flag, whatever the browser does with native lists.
+  await flag.nth(0).selectOption('JP');
+  const [iconRight, textLeft] = await flag.nth(0).evaluate(select => [
+    select.previousElementSibling.getBoundingClientRect().right,
+    select.getBoundingClientRect().left + parseFloat(getComputedStyle(select).paddingLeft),
+  ]);
+  assert.ok(textLeft >= iconRight + 4, `text starts at ${textLeft}, flag ends at ${iconRight}`);
+  assert.equal((await suggested(2))[0], 'JP');
+
+  await page.locator('.player-name').nth(0).fill('Inès Martin');
+  await page.locator('.player-name').nth(1).fill('Lucía Ruiz');
+  await page.reload();
+  await page.locator('#score-file').setInputFiles(fixture);
+  assert.equal(await page.locator('.player-name').nth(0).inputValue(), 'Inès Martin');
+  assert.equal(await flag.nth(0).inputValue(), 'JP');
+  assert.equal(await page.locator('.player-name').nth(1).inputValue(), '');
+  assert.match(await page.locator('#score-description').textContent(), /Inès Martin/);
+});

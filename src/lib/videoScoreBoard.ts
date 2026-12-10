@@ -1,5 +1,6 @@
 import brandLogo from '../assets/padelwear-tracker-logo.svg?raw';
 import { boardPalette, defaultBoardStyle, type BoardStyle } from './boardColors';
+import { flagColumns } from './flags';
 import { nextServer, pointLabel, type Board, type ServiceOrder } from './videoScore';
 
 export const panelWidth = 600, panelHeight = 180;
@@ -93,7 +94,12 @@ export function drawBoard(
       if (flag >= 0 && roster.atlas.complete && roster.atlas.naturalWidth) {
         ctx.save();
         ctx.beginPath(); ctx.arc(nameInset + 11, y, 11, 0, 2 * Math.PI); ctx.clip();
-        ctx.drawImage(roster.atlas, flag % 16 * 64, Math.floor(flag / 16) * 64, 64, 64, nameInset, y - 11, 22, 22);
+        ctx.drawImage(roster.atlas, flag % flagColumns * 64, Math.floor(flag / flagColumns) * 64, 64, 64, nameInset, y - 11, 22, 22);
+        ctx.restore();
+        // A faint ring keeps white-edged flags (Japan, Poland) round on a light scoreboard.
+        ctx.save();
+        ctx.globalAlpha = 0.3; ctx.strokeStyle = ink; ctx.lineWidth = 1.25;
+        ctx.beginPath(); ctx.arc(nameInset + 11, y, 10.4, 0, 2 * Math.PI); ctx.stroke();
         ctx.restore();
       }
       ctx.font = '600 27px Arial, sans-serif';

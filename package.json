@@ -13,6 +13,7 @@
     "build": "astro build",
     "build:pages": "astro build --base /pwt-studio/",
     "test:browser": "node --test tests/browser.test.mjs",
+    "flags": "node --experimental-strip-types scripts/build-flag-atlas.mjs",
     "preview": "astro preview --host 127.0.0.1"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "mediabunny": "1.66.5"
   },
   "devDependencies": {
+    "flag-icons": "7.3.2",
     "playwright-core": "1.65.1"
   }
 }
