@@ -94,5 +94,18 @@
   "studio.placement": "Dove posizionare il tabellone",
   "studio.placementHint": "Pulsanti e didascalie possono coprire le zone scure. In alto a sinistra il tabellone resta visibile.",
   "studio.overlayFilename": "tabellone-sovrimpressione",
-  "studio.finishedFilename": "partita-con-punteggio"
+  "studio.finishedFilename": "partita-con-punteggio",
+  "studio.recorder": "Giocatore con orologio",
+  "studio.partner": "Compagno",
+  "studio.opponentLeft": "Avversario a sinistra",
+  "studio.opponentRight": "Avversario a destra",
+  "studio.flag": "Bandiera della nazionalità",
+  "studio.noFlag": "Nessuna bandiera",
+  "studio.serviceOrder": "Ordine di servizio per set",
+  "studio.firstTeam": "Prima squadra al servizio",
+  "studio.firstServer": "Primo giocatore al servizio",
+  "studio.unknown": "Sconosciuto",
+  "studio.serving": "Al servizio",
+  "studio.star": "Star Point",
+  "studio.golden": "Punto de oro"
 }

@@ -94,5 +94,18 @@
   "studio.placement": "Position der Anzeige",
   "studio.placementHint": "Schaltflächen und Texte können die dunklen Bereiche verdecken. Oben links bleibt die Anzeige sichtbar.",
   "studio.overlayFilename": "spielstand-einblendung",
-  "studio.finishedFilename": "match-mit-spielstand"
+  "studio.finishedFilename": "match-mit-spielstand",
+  "studio.recorder": "Spieler mit Uhr",
+  "studio.partner": "Partner",
+  "studio.opponentLeft": "Linker Gegner",
+  "studio.opponentRight": "Rechter Gegner",
+  "studio.flag": "Nationalflagge",
+  "studio.noFlag": "Keine Flagge",
+  "studio.serviceOrder": "Aufschlagreihenfolge je Satz",
+  "studio.firstTeam": "Erstes Team mit Aufschlag",
+  "studio.firstServer": "Erster Aufschläger",
+  "studio.unknown": "Unbekannt",
+  "studio.serving": "Aufschlag",
+  "studio.star": "Star Point",
+  "studio.golden": "Golden Point"
 }

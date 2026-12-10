@@ -94,5 +94,18 @@
   "studio.placement": "Où placer le bandeau",
   "studio.placementHint": "Les boutons et les légendes peuvent couvrir les zones sombres. En haut à gauche, le bandeau reste visible.",
   "studio.overlayFilename": "bandeau-superposition",
-  "studio.finishedFilename": "match-avec-score"
+  "studio.finishedFilename": "match-avec-score",
+  "studio.recorder": "Joueur portant la montre",
+  "studio.partner": "Partenaire",
+  "studio.opponentLeft": "Adversaire de gauche",
+  "studio.opponentRight": "Adversaire de droite",
+  "studio.flag": "Drapeau de nationalité",
+  "studio.noFlag": "Sans drapeau",
+  "studio.serviceOrder": "Ordre de service par set",
+  "studio.firstTeam": "Première équipe au service",
+  "studio.firstServer": "Premier serveur",
+  "studio.unknown": "Inconnu",
+  "studio.serving": "Au service",
+  "studio.star": "Star Point",
+  "studio.golden": "Point en or"
 }

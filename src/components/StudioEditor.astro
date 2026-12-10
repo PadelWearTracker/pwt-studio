@@ -1,7 +1,7 @@
 ---
-import brandLogo from '../assets/padelwear-tracker-logo.svg?url';
+import flagAtlas from '../assets/flags.webp?url';
 import { message, type Language } from '../data/messages';
-import { boardPalette, defaultBoardStyle } from '../lib/boardColors';
+import { defaultBoardStyle } from '../lib/boardColors';
 import { boardPlace, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
 
 interface Props { language: Language; exampleHref?: string }
@@ -19,8 +19,8 @@ const margins: { id: EdgeMargin; label: string }[] = [
   { id: 'medium', label: message(language, 'studio.edgeMedium') },
   { id: 'large', label: message(language, 'studio.edgeLarge') },
 ];
-const { panel, header, ink, points, pointsInk } = boardPalette(defaultBoardStyle);
-const exampleStyle = `--panel: ${panel}; --header: ${header}; --board-ink: ${ink}; --points: ${points}; --points-ink: ${pointsInk}`;
+const { panel, points } = defaultBoardStyle;
+const slots = [['studio.recorder', 'studio.partner'], ['studio.opponentLeft', 'studio.opponentRight']] as const;
 // Where the scoreboard sits, and what the apps cover, as shares of the frame.
 const frameStyle = (format: VideoFormat) => {
   const { width, height, covered } = videoFormats[format], board = boardPlace(format);
@@ -30,6 +30,8 @@ const frameStyle = (format: VideoFormat) => {
 const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u0000').split('\u0000');
 ---
 <section class="shell studio" id="score-studio"
+  data-star={message(language, 'studio.star')} data-golden={message(language, 'studio.golden')}
+  data-serving={message(language, 'studio.serving')}
   data-invalid={message(language, 'studio.invalidFile')}
   data-unsupported={message(language, 'studio.unsupportedBrowser')}
   data-failed={message(language, 'studio.exportFailed')}
@@ -70,11 +72,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
     <li class="step">
       <h2>{message(language, 'studio.scoreFile')}</h2>
       <div class="example" id="score-example" aria-hidden="true">
-        <div class="example-board" style={exampleStyle}>
-          <span><img src={brandLogo} alt="" width="1841" height="416" /></span><span>{message(language, 'studio.set').toLocaleUpperCase(language)} 2</span><span>{message(language, 'studio.shortPoints')}</span>
-          <strong>{teams[0].name}</strong><b>5</b><b>30</b>
-          <strong>{teams[1].name}</strong><b>4</b><b>15</b>
-        </div>
+        <canvas class="example-board" width="600" height="180"></canvas>
       </div>
       <div class="actions">
         <label class="picker">
@@ -91,9 +89,34 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
 
     <li class="step" data-needs-file hidden>
       <h2>{message(language, 'studio.customize')}</h2>
-      <div class="names">{teams.map(team => <label>{team.label}
-        <input class="team-name" type="text" maxlength="40" placeholder={team.name} />
-      </label>)}</div>
+      <img id="flag-atlas" src={flagAtlas} alt="" hidden />
+      <div class="names">{teams.map((team, index) => <fieldset class="team" data-team-label={team.name}>
+        <legend>{team.label}</legend>
+        {slots[index].map(key => <div class="player">
+          <input class="player-name" type="text" maxlength="44" aria-label={message(language, key)} placeholder={message(language, key)} />
+          <label class="flag-picker">
+            <span class="sr-only">{message(language, 'studio.flag')} · {message(language, key)}</span>
+            <span class="flag-icon" aria-hidden="true"></span>
+            <select class="player-flag"><option value="">{message(language, 'studio.noFlag')}</option></select>
+          </label>
+        </div>)}
+      </fieldset>)}</div>
+      <details class="service-settings">
+        <summary>{message(language, 'studio.serviceOrder')}</summary>
+        {[1, 2, 3].map(set => <fieldset class="service-set" hidden>
+          <legend>{message(language, 'studio.set')} {set}</legend>
+          <label>{message(language, 'studio.firstTeam')}
+            <select><option value="">{message(language, 'studio.unknown')}</option>
+              {teams.map((team, i) => <option value={i === 0 ? 'A' : 'B'}>{team.name}</option>)}
+            </select>
+          </label>
+          {teams.map((team, i) => <label>{message(language, 'studio.firstServer')} · {team.name}
+            <select><option value="">{message(language, 'studio.unknown')}</option>
+              {slots[i].map((key, slot) => <option value={slot + 1}>{message(language, key)}</option>)}
+            </select>
+          </label>)}
+        </fieldset>)}
+      </details>
       <div class="colors">
         <label><input id="panel-color" type="color" value={panel} />{message(language, 'studio.boardColor')}</label>
         <label><input id="points-color" type="color" value={points} />{message(language, 'studio.pointsColor')}</label>
@@ -216,6 +239,17 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   input { font: inherit; max-width: 100%; min-width: 0; }
   input[type=text] { min-height: 44px; padding: .55rem .65rem; border: 1px solid #758f85; border-radius: .35rem; background: white; color: #122e2a; }
   .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; margin: 0 0 1rem; }
+  .team, .service-set { border: 0; min-width: 0; padding: 0; margin: 0; }
+  .team legend, .service-set legend { padding: 0; margin-bottom: .4rem; font-weight: 600; }
+  .player { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .85fr); gap: .35rem; margin-bottom: .35rem; }
+  .studio select { box-sizing: border-box; width: 100%; min-width: 0; height: 44px; font: inherit; color: #122e2a; background: white; border: 1px solid #758f85; border-radius: .35rem; }
+  .flag-picker { position: relative; }
+  .flag-icon { position: absolute; left: .45rem; top: 50%; transform: translateY(-50%); width: 1.1rem; height: 1.1rem; border-radius: 50%; pointer-events: none; }
+  .flag-picker.has-flag select { padding-left: 1.85rem; }
+  .service-settings { margin-bottom: 1rem; }
+  .service-settings summary { cursor: pointer; font-weight: 600; }
+  .service-set { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 10rem),1fr)); gap: .5rem; margin: .75rem 0; }
+  .service-set[hidden] { display: none; }
   .colors { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin: 0 0 1rem; }
   .colors label { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
   input[type=color] { flex: none; width: 3.25rem; height: 44px; padding: .25rem; border: 1px solid #758f85; border-radius: .35rem; background: white; cursor: pointer; }
@@ -240,12 +274,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .covered { position: absolute; inset: 0; }
   .covered::before { content: ''; position: absolute; inset: var(--covered); box-shadow: 0 0 0 100vmax #0009; }
   .example { display: flex; align-items: flex-start; aspect-ratio: 2.67; max-height: 235px; padding: .7rem; margin-bottom: 1rem; border-radius: .5rem; background: #235443 var(--studio-court-image, none) center 53% / cover; }
-  .example-board { display: grid; grid-template-columns: minmax(6rem, 1fr) repeat(2, 2.3rem); overflow: hidden; border-radius: .3rem; background: var(--panel); color: var(--board-ink); box-shadow: 0 2px 8px #0005; }
-  .example-board > * { padding: .21rem .3rem; font-size: .74rem; text-align: center; }
-  .example-board > :nth-child(-n+3) { font-size: .63rem; white-space: nowrap; background: var(--header); }
-  .example-board img { display: block; width: auto; height: 1.05rem; }
-  .example-board > :nth-child(3n+1) { padding-inline: .5rem; text-align: left; }
-  .example-board > :nth-child(3n) { background: var(--points); color: var(--points-ink); }
+  .example-board { width: min(70%, 25rem); height: auto; align-self: flex-start; }
   .scrubber { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: .5rem; margin-top: .45rem; }
   .scrubber input { width: 100%; min-height: 44px; accent-color: #16684f; }
   .step-button { width: 44px; height: 44px; border: 1px solid #758f85; border-radius: 50%; background: white; color: var(--ink); font-size: 1.5rem; line-height: 1; cursor: pointer; }
