@@ -61,7 +61,7 @@ test('all six language links, the example file and licensing notices work under 
   assert.match(licenses, /Mozilla Public License Version 2\.0/);
 });
 
-test('one name format follows the example into the editor and export, preserving entered names', async t => {
+test('name formats appear after a successful import and reach the export', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.addInitScript(() => {
@@ -75,13 +75,18 @@ test('one name format follows the example into the editor and export, preserving
   await page.goto(home + 'fr/studio/');
   const format = value => page.locator(`input[name="name-format"][value="${value}"]`);
   const drew = (width, name) => page.waitForFunction(([w, n]) => window.drawnNames.some(([pw, pn]) => pw === w && pn === n), [width, name]);
-  assert.equal(await format('given').isChecked(), true);
   await drew(600, 'L. Fernández Ruiz');
-  await format('family').check();
-  await drew(600, 'Lucía F.');
+  const example = page.locator('#score-example');
+  const choices = page.locator('#name-format');
+  assert.equal(await example.isVisible(), true);
+  assert.equal(await choices.isVisible(), false);
   await page.locator('#try-demo').click();
+  await choices.waitFor();
+  assert.equal(await example.isVisible(), false);
+  assert.equal(await format('given').isChecked(), true);
   const player = page.locator('.player-name').first();
   await player.fill('Émilie de Souza');
+  await format('family').check();
   await drew(600, 'Émilie D.');
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
@@ -90,6 +95,10 @@ test('one name format follows the example into the editor and export, preserving
   await drew(600, 'Émilie de Souza');
   assert.equal(await page.locator('#download').isVisible(), false);
   assert.equal(await player.inputValue(), 'Émilie de Souza');
+  await page.locator('#score-file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.locator('#file-status').filter({ hasText: /\S/ }).waitFor();
+  assert.equal(await example.isVisible(), true);
+  assert.equal(await choices.isVisible(), false);
   await page.locator('#score-file').setInputFiles(fixture);
   await format('given').check();
   await drew(600, 'É. de Souza');

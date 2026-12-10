@@ -6,6 +6,7 @@ import {
 import { readScoreLink } from './videoScoreLink';
 import { drawBoard, type Roster } from './videoScoreBoard';
 import { setupPlayers } from './studioPlayers';
+import { defaultNameFormat, overlayName } from './playerNames';
 import { flagCodes } from './flags';
 import {
   boardPlace, formatFor, maxFinishedMs, maxShortMs, needsFraming, videoFormats, type EdgeMargin, type Framing, type VideoFormat,
@@ -23,8 +24,6 @@ export function initStudio() {
   const fileStatus = $('file-status');
   const summary = $('score-summary');
   const example = $('score-example');
-  const nameFormat = $('name-format');
-  const playerFields = root.querySelector('.names')!;
   const tryDemo = $<HTMLButtonElement>('try-demo');
   const steps = [...root.querySelectorAll<HTMLElement>('[data-needs-file]')];
   const canvas = $<HTMLCanvasElement>('score-board');
@@ -63,13 +62,9 @@ export function initStudio() {
   const editHelp = $('edit-help');
   const language = document.documentElement.lang;
   const boardLabels = { points: labels.shortPoints!, star: labels.star!, golden: labels.golden! };
-  const players = setupPlayers(root, language, () => {
-    resetExport();
-    if (!example.hidden) drawExample();
-    refresh();
-  });
+  const players = setupPlayers(root, language, () => { resetExport(); refresh(); });
   function drawExample() {
-    const player = (name: string, country: string) => ({ name: players.displayName(name), flag: flagCodes.indexOf(country) });
+    const player = (name: string, country: string) => ({ name: overlayName(name, defaultNameFormat), flag: flagCodes.indexOf(country) });
     const exampleRoster: Roster = {
       atlas: players.atlas, orders: [{ set: 2, firstTeam: 'B', firstA: 2 }],
       teams: [
@@ -288,8 +283,6 @@ export function initStudio() {
     match = undefined;
     steps.forEach(step => step.hidden = true);
     example.hidden = false;
-    example.before(nameFormat);
-    drawExample();
     summary.hidden = true;
     fileName.textContent = name;
     setStatus(fileStatus, '');
@@ -311,7 +304,6 @@ export function initStudio() {
       matchTrim = { startMs: 0, endMs: clipEndMs(parsed) };
       players.reset(parsed);
       example.hidden = true;
-      playerFields.after(nameFormat);
       summary.hidden = false;
       steps.forEach(step => step.hidden = false);
       refresh();

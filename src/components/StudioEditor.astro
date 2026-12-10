@@ -2,7 +2,7 @@
 import flagAtlas from '../assets/flags.webp?url';
 import { message, type Language } from '../data/messages';
 import { defaultBoardStyle } from '../lib/boardColors';
-import { nameFormats, overlayName } from '../lib/playerNames';
+import { defaultNameFormat, nameFormats, overlayName } from '../lib/playerNames';
 import { boardPlace, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
 
 interface Props { language: Language; exampleHref?: string }
@@ -78,13 +78,6 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   <ul class="studio-steps">
     <li class="step">
       <h2>{message(language, 'studio.scoreFile')}</h2>
-      <fieldset class="name-format" id="name-format">
-        <legend>{message(language, 'studio.nameFormat')}</legend>
-        <div>{nameFormats.map(format => <label>
-          <input type="radio" name="name-format" value={format} checked={format === 'given'} />
-          <span>{message(language, `studio.nameFormat.${format}`)}<small>{overlayName('Inès Martin-Lefèvre', format)}</small></span>
-        </label>)}</div>
-      </fieldset>
       <figure id="score-example">
         <figcaption>{message(language, 'studio.youtubePreview')}<small>16:9 · 1920 × 1080</small></figcaption>
         <div class="example" style={frameStyle('landscape')} aria-hidden="true">
@@ -119,6 +112,13 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
           </label>
         </div>)}
       </fieldset>)}</div>
+      <fieldset class="name-format" id="name-format">
+        <legend>{message(language, 'studio.nameFormat')}</legend>
+        <div>{nameFormats.map(format => <label>
+          <input type="radio" name="name-format" value={format} checked={format === defaultNameFormat} />
+          <span>{message(language, `studio.nameFormat.${format}`)}<small>{overlayName('Inès Martin-Lefèvre', format)}</small></span>
+        </label>)}</div>
+      </fieldset>
       <details class="service-settings">
         <summary>{message(language, 'studio.serviceOrder')}</summary>
         {[1, 2, 3].map(set => <fieldset class="service-set" hidden>

@@ -109,7 +109,7 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
   formats.forEach(option => option.addEventListener('change', update));
 
   return {
-    atlas, displayName, controls: [...names, ...flags, ...orders.flat(), ...formats],
+    atlas, controls: [...names, ...flags, ...orders.flat(), ...formats],
     get roster() { return roster; },
     reset(match: VideoScore) {
       names.forEach(input => { input.value = ''; });
