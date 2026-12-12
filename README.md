@@ -1,6 +1,18 @@
 # PWT Studio
 
-Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the four player names, pick optional round flags, choose the colors and trim the timeline. Studio creates a 1200 × 360 H.264 MP4 scoreboard that you can place over your padel footage in a video editor. Sync it to a local video to get a finished clip of up to 10 minutes instead, with the score drawn on it: 1080 × 1920 for Reels and Shorts or 1920 × 1080 for YouTube. Score files and videos are processed on your device.
+Open a PadelWear Tracker score export in your browser. Add player names and flags, choose colors and trim the timeline. Studio produces either a 1200 × 360 H.264 MP4 scoreboard for a video editor or a finished video with the score drawn on it. Score files and videos stay on your device.
+
+## Export a video
+
+Choose **Finished video**, select a recording, and use the arrows to find a point. Pause the video at the end of the same rally and sync. Check playback, trim the selection to a highlight or keep the whole match. Sync separate recordings individually. Choose portrait or landscape at 720p or 1080p.
+
+- Up to 10 minutes, Studio creates a download that you can also share on supported devices.
+- For longer selections up to 2 hours, use a desktop browser with local file saving, such as Chrome or Edge. Choose a new MP4 destination when prompted. Keep the page open until saving finishes. The size estimate excludes audio and actual size varies with the recording.
+- **Scoreboard only** works for the full match without the finished-video duration limits.
+
+## Scoreboard
+
+Studio remembers the watch wearer's name and flag, the name format and the scoreboard colors locally. The fictional example leaves your saved player details alone.
 
 The scoreboard stacks partners in each team row. Under Star Point rules it shows AD1, AD2 and SP. A ball marks the next server, or the serving pair when only the team is known. The service order comes from the score file when available. For an older export, select the opening team and any known first servers for each set in Studio.
 

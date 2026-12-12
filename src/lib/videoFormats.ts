@@ -20,8 +20,25 @@ export function boardPlace(format: VideoFormat, margin: EdgeMargin = 'medium') {
   return { x: edgeMargins[margin], y: edgeMargins[margin], width: 480 };
 }
 
-/** The finished video is built in memory, so keep it to a length a phone or laptop can hold. */
-export const maxFinishedMs = 10 * 60_000;
+/** Longer selections require a streaming destination. Overlay exports only encode score changes. */
+export const maxBufferedMs = 10 * 60_000;
+export const maxFinishedMs = 120 * 60_000;
+export type Resolution = 720 | 1080;
+
+export function exportMode(lengthMs: number, canSave: boolean) {
+  if (lengthMs <= maxBufferedMs) return 'download';
+  return canSave && lengthMs <= maxFinishedMs ? 'disk' : 'trim';
+}
+
+export function outputFrame(format: VideoFormat, margin: EdgeMargin, resolution: Resolution) {
+  const scale = (n: number) => Math.round(n * resolution / 1080);
+  const { width, height } = videoFormats[format];
+  const board = boardPlace(format, margin);
+  return {
+    width: scale(width), height: scale(height),
+    board: { x: scale(board.x), y: scale(board.y), width: scale(board.width) },
+  };
+}
 /** Longest YouTube Short. */
 export const maxShortMs = 3 * 60_000;
 
@@ -34,6 +51,7 @@ export function needsFraming(width: number, height: number, format: VideoFormat)
 }
 
 /** Keep the recorded frame rate up to 60, with YouTube's recommended 1080p bitrates. */
-export function encodingFor(recordedRate: number) {
-  return { frameRate: recordedRate > 61 ? 60 : undefined, bitrate: recordedRate > 31 ? 12_000_000 : 8_000_000 };
+export function encodingFor(recordedRate: number, resolution: Resolution = 1080) {
+  const bitrate = (recordedRate > 31 ? 12_000_000 : 8_000_000) * (resolution === 720 ? 0.5 : 1);
+  return { frameRate: recordedRate > 60 ? 60 : undefined, bitrate };
 }

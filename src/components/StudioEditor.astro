@@ -2,8 +2,9 @@
 import flagAtlas from '../assets/flags.webp?url';
 import { message, type Language } from '../data/messages';
 import { defaultBoardStyle } from '../lib/boardColors';
+import { durationText } from '../lib/videoScore';
 import { defaultNameFormat, nameFormats, overlayName } from '../lib/playerNames';
-import { boardPlace, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
+import { boardPlace, maxBufferedMs, maxFinishedMs, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
 
 interface Props { language: Language; exampleHref?: string }
 const { language, exampleHref } = Astro.props;
@@ -21,6 +22,8 @@ const margins: { id: EdgeMargin; label: string }[] = [
   { id: 'large', label: message(language, 'studio.edgeLarge') },
 ];
 const { panel, points } = defaultBoardStyle;
+const presets = [defaultBoardStyle, { panel: '#112b53', points: '#79e1e5' }, { panel: '#292838', points: '#efed73' }, { panel: '#722844', points: '#ffe2cf' }];
+const sections = ['board', 'sync', 'trim', 'export'] as const;
 const slots = [['studio.recorder', 'studio.partner'], ['studio.opponentLeft', 'studio.opponentRight']] as const;
 // Flags without an ISO country code, so the browser cannot name them.
 const flagNames = {
@@ -58,6 +61,13 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   data-no-sound={message(language, 'studio.noSound')}
   data-sync-first={message(language, 'studio.syncFirst')}
   data-too-long={message(language, 'studio.tooLong')}
+  data-long-limit={message(language, 'studio.longLimit')}
+  data-estimate={message(language, 'studio.estimate')}
+  data-saved={message(language, 'studio.saved')}
+  data-save-error={message(language, 'studio.saveError')}
+  data-remaining={message(language, 'studio.remaining')}
+  data-save-as={message(language, 'studio.newFile')}
+  data-finalizing={message(language, 'studio.finalizing')}
   data-short-limit={message(language, 'studio.shortLimit')}
   data-duration={message(language, 'studio.length')}
   data-no-file={message(language, 'studio.noFile')}
@@ -71,189 +81,262 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   data-file={message(language, 'studio.filename')}
   data-overlay-file={message(language, 'studio.overlayFilename')}
   data-finished-file={message(language, 'studio.finishedFilename')}>
-  <h1>{message(language, 'pages.studio.title')}</h1>
-  <p class="lead">{message(language, 'studio.lead')}</p>
-  <p class="how">{message(language, 'studio.instructions')}</p>
-
-  <ul class="studio-steps">
-    <li class="step">
-      <h2>{message(language, 'studio.scoreFile')}</h2>
+  <p id="file-status" class="error" role="alert"></p>
+  <div id="welcome">
+    <div class="intro">
+      <div>
+        <p class="product">PWT Studio</p>
+        <h1>{message(language, 'pages.studio.title')}</h1>
+        <p class="lead">{message(language, 'studio.lead')}</p>
+        <div class="actions">
+          <label class="picker">
+            <input id="score-file" class="sr-only" type="file" accept=".json,application/json" />
+            <span class="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15v5h16v-5M12 15V3M7 8l5-5 5 5"/></svg>{message(language, 'studio.chooseFile')}</span>
+          </label>
+          <button id="try-demo" type="button" class="button secondary" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4 19 12 6 20Z"/></svg>{message(language, 'studio.tryExample')}</button>
+        </div>
+        <p class="private"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>{message(language, 'studio.private')}</p>
+        <details class="help">
+          <summary>{message(language, 'studio.findScore')}</summary>
+          <p>{message(language, 'studio.instructions')}</p>
+          {exampleHref && <p><a download="video_score_v1.json" href={exampleHref}>{message(language, 'studio.example')}</a></p>}
+        </details>
+        <noscript>{message(language, 'studio.noScript')}</noscript>
+      </div>
       <figure id="score-example">
-        <figcaption>{message(language, 'studio.youtubePreview')}<small>16:9 · 1920 × 1080</small></figcaption>
         <div class="example" style={frameStyle('landscape')} aria-hidden="true">
           <canvas width="600" height="180"></canvas>
         </div>
+        <figcaption>{message(language, 'studio.youtubePreview')} · 16:9
+          <button type="button" class="text-link" data-zoom><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v6M7 10h6"/></svg>{message(language, 'studio.zoom')}</button>
+        </figcaption>
       </figure>
-      <div class="actions">
-        <label class="picker">
-          <input id="score-file" class="sr-only" type="file" accept=".json,application/json" />
-          <span class="button">{message(language, 'studio.chooseFile')}</span>
-        </label>
-        <button id="try-demo" type="button" class="button secondary" hidden>{message(language, 'studio.tryExample')}</button>
+    </div>
+    <div class="outputs">
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4"/></svg>
+        <h2>{message(language, 'studio.finishedVideo')}</h2><p>{message(language, 'studio.finishedIntro')}</p>
       </div>
-      <p class="summary" role="status"><span id="file-name">{message(language, 'studio.noFile')}</span><span id="score-summary" hidden></span></p>
-      <p id="file-status" class="error" role="status"></p>
-      {exampleHref && <p><a download="video_score_v1.json" href={exampleHref}>{message(language, 'studio.example')}</a></p>}
-      <noscript>{message(language, 'studio.noScript')}</noscript>
-    </li>
-
-    <li class="step" data-needs-file hidden>
-      <h2>{message(language, 'studio.customize')}</h2>
-      <img id="flag-atlas" src={flagAtlas} alt="" hidden data-suggested={message(language, 'studio.suggestedFlags')}
-        data-all={message(language, 'studio.allFlags')} data-names={JSON.stringify(flagNames)} />
-      <div class="names">{teams.map((team, index) => <fieldset class="team" data-team-label={team.name}>
-        <legend>{team.label}</legend>
-        {slots[index].map(key => <div class="player">
-          <input class="player-name" type="text" maxlength="44" aria-label={message(language, key)} placeholder={message(language, key)} />
-          <label class="flag-picker select-field">
-            <span class="sr-only">{message(language, 'studio.flag')} · {message(language, key)}</span>
-            <span class="flag-icon" aria-hidden="true"></span>
-            <select class="player-flag"><option value="">{message(language, 'studio.noFlag')}</option></select>
+      <div>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M2 12h20M15 4v16M6 8h4M6 16h4"/></svg>
+        <h2>{message(language, 'studio.scoreboardOnly')}</h2><p>{message(language, 'studio.scoreboardHint')}</p>
+      </div>
+    </div>
+  </div>
+  <div id="workspace" hidden>
+    <div class="project">
+      <div>
+        <div id="file-name" role="heading" aria-level="1" tabindex="-1"></div>
+        <div class="summary"><span id="score-summary"></span>
+          <label class="picker">
+            <input id="replace-file" class="sr-only" type="file" accept=".json,application/json" />
+            <span class="text-link">{message(language, 'studio.replace')}</span>
           </label>
-        </div>)}
-      </fieldset>)}</div>
-      <fieldset class="name-format" id="name-format">
-        <legend>{message(language, 'studio.nameFormat')}</legend>
-        <div>{nameFormats.map(format => <label>
-          <input type="radio" name="name-format" value={format} checked={format === defaultNameFormat} />
-          <span>{message(language, `studio.nameFormat.${format}`)}<small>{overlayName('Inès Martin-Lefèvre', format)}</small></span>
-        </label>)}</div>
-      </fieldset>
-      <details class="service-settings">
-        <summary>{message(language, 'studio.serviceOrder')}</summary>
-        {[1, 2, 3].map(set => <fieldset class="service-set" hidden>
-          <legend>{message(language, 'studio.set')} {set}</legend>
-          <label class="select-field">{message(language, 'studio.firstTeam')}
-            <select><option value="">{message(language, 'studio.unknown')}</option>
-              {teams.map((team, i) => <option value={i === 0 ? 'A' : 'B'}>{team.name}</option>)}
-            </select>
-          </label>
-          {teams.map((team, i) => <label class="select-field">{message(language, 'studio.firstServer')} · {team.name}
-            <select><option value="">{message(language, 'studio.unknown')}</option>
-              {slots[i].map((key, slot) => <option value={slot + 1}>{message(language, key)}</option>)}
-            </select>
-          </label>)}
-        </fieldset>)}
-      </details>
-      <div class="colors">
-        <label><input id="panel-color" type="color" value={panel} />{message(language, 'studio.boardColor')}</label>
-        <label><input id="points-color" type="color" value={points} />{message(language, 'studio.pointsColor')}</label>
-        <button id="reset-colors" class="button secondary" type="button">{message(language, 'studio.resetColors')}</button>
-      </div>
-      <div id="video-format" class="choices" hidden>
-        <fieldset>
-          <legend>{message(language, 'studio.videoFormat')}</legend>
-          {formats.map(format => <label><input type="radio" name="video-format" value={format.id} data-style={frameStyle(format.id)} />{format.label}</label>)}
-        </fieldset>
-        <fieldset id="framing">
-          <legend>{message(language, 'studio.framing')}</legend>
-          <label><input type="radio" name="framing" value="contain" checked />{message(language, 'studio.wholeVideo')}</label>
-          <label><input type="radio" name="framing" value="cover" />{message(language, 'studio.fillFrame')}</label>
-        </fieldset>
-        <fieldset id="edge-distance">
-          <legend>{message(language, 'studio.edgeDistance')}</legend>
-          {margins.map(margin => <label><input type="radio" name="edge-margin" value={margin.id} checked={margin.id === 'medium'} />{margin.label}</label>)}
-        </fieldset>
-      </div>
-      <div id="preview" class="preview">
-        <video id="clip-video" controls playsinline preload="metadata" hidden></video>
-        <canvas id="score-board" width="600" height="180" aria-hidden="true"></canvas>
-      </div>
-      <output id="score-description" class="sr-only"></output>
-      <label id="match-position" for="playhead">{message(language, 'studio.matchPosition')}</label>
-      <label id="video-position" for="playhead" hidden>{message(language, 'studio.videoPosition')}</label>
-      <div class="scrubber">
-        <button id="previous-point" class="step-button" type="button" aria-label={message(language, 'studio.previousPoint')}>‹</button>
-        <input id="playhead" type="range" min="0" step="1" value="0" />
-        <button id="next-point" class="step-button" type="button" aria-label={message(language, 'studio.nextPoint')}>›</button>
-      </div>
-      <output id="score-time" for="playhead"></output>
-      <fieldset id="trim">
-        <legend>{message(language, 'studio.clipToExport')}</legend>
-        <div class="trim-times">
-          <label for="trim-start">{message(language, 'studio.trimStart')} <span id="start-time"></span></label>
-          <label for="trim-end">{message(language, 'studio.trimEnd')} <span id="end-time"></span></label>
         </div>
-        <div class="trim-range">
-          <div class="trim-rail" aria-hidden="true"></div>
-          <input id="trim-start" type="range" min="0" step="1" value="0" />
-          <input id="trim-end" type="range" min="0" step="1" value="100" />
+      </div>
+      <fieldset id="export-kind" class="kinds">
+        <legend class="sr-only">{message(language, 'studio.create')}</legend>
+        <label><input type="radio" name="export-kind" value="finished" />{message(language, 'studio.finishedVideo')}</label>
+        <label><input type="radio" name="export-kind" value="scoreboard" checked />{message(language, 'studio.scoreboardOnly')}</label>
+      </fieldset>
+    </div>
+    <div class="stages" id="stages">
+      {sections.map((id, i) => <button type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-pressed={i === 0}>{message(language, `studio.tab.${id}`)}</button>)}
+    </div>
+    <div class="editor">
+      <div class="monitor">
+        <div id="preview" class="preview">
+          <video id="clip-video" controls playsinline preload="metadata" hidden></video>
+          <canvas id="score-board" width="600" height="180" aria-hidden="true"></canvas>
+        </div>
+        <output id="score-description" class="sr-only"></output>
+        <div class="monitor-head"><label id="match-position" for="playhead">{message(language, 'studio.matchPosition')}</label>
+        <label id="video-position" for="playhead" hidden>{message(language, 'studio.videoPosition')}</label>
+          <button type="button" class="text-link" data-zoom><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v6M7 10h6"/></svg>{message(language, 'studio.zoom')}</button>
+        </div>
+        <div class="scrubber">
+          <button id="previous-point" class="step-button" type="button" aria-label={message(language, 'studio.previousPoint')}>‹</button>
+          <input id="playhead" type="range" min="0" step="1" value="0" />
+          <button id="next-point" class="step-button" type="button" aria-label={message(language, 'studio.nextPoint')}>›</button>
+        </div>
+        <output id="score-time" for="playhead"></output>
+      </div>
+      <section class="step" id="panel-board" aria-labelledby="tab-board">
+        <h2>{message(language, 'studio.customize')}</h2>
+        <img id="flag-atlas" src={flagAtlas} alt="" hidden data-suggested={message(language, 'studio.suggestedFlags')}
+          data-all={message(language, 'studio.allFlags')} data-names={JSON.stringify(flagNames)} />
+        <div class="names">{teams.map((team, index) => <fieldset class="team" data-team-label={team.name}>
+          <legend>{team.label}</legend>
+          {slots[index].map(key => <div class="player">
+            <input class="player-name" type="text" maxlength="44" aria-label={message(language, key)} placeholder={message(language, key)} />
+            <label class="flag-picker select-field">
+              <span class="sr-only">{message(language, 'studio.flag')} · {message(language, key)}</span>
+              <span class="flag-icon" aria-hidden="true"></span>
+              <select class="player-flag"><option value="">{message(language, 'studio.noFlag')}</option></select>
+            </label>
+          </div>)}
+        </fieldset>)}</div>
+        <fieldset class="name-format" id="name-format">
+          <legend>{message(language, 'studio.nameFormat')}</legend>
+          <div>{nameFormats.map(format => <label>
+            <input type="radio" name="name-format" value={format} checked={format === defaultNameFormat} />
+            <span>{message(language, `studio.nameFormat.${format}`)}<small>{overlayName('Inès Martin-Lefèvre', format)}</small></span>
+          </label>)}</div>
+        </fieldset>
+        <details class="service-settings">
+          <summary>{message(language, 'studio.serviceOrder')}</summary>
+          {[1, 2, 3].map(set => <fieldset class="service-set" hidden>
+            <legend>{message(language, 'studio.set')} {set}</legend>
+            <label class="select-field">{message(language, 'studio.firstTeam')}
+              <select><option value="">{message(language, 'studio.unknown')}</option>
+                {teams.map((team, i) => <option value={i === 0 ? 'A' : 'B'}>{team.name}</option>)}
+              </select>
+            </label>
+            {teams.map((team, i) => <label class="select-field">{message(language, 'studio.firstServer')} · {team.name}
+              <select><option value="">{message(language, 'studio.unknown')}</option>
+                {slots[i].map((key, slot) => <option value={slot + 1}>{message(language, key)}</option>)}
+              </select>
+            </label>)}
+          </fieldset>)}
+        </details>
+        <div class="presets">
+          {presets.map((preset, i) => <button type="button" aria-label={message(language, 'studio.palette', String(i+1))} data-panel={preset.panel} data-points={preset.points}>
+            <span style={`background: linear-gradient(90deg, ${preset.panel} 70%, ${preset.points} 70%)`}></span>
+          </button>)}
+        </div>
+        <div class="colors">
+          <label><input id="panel-color" type="color" value={panel} />{message(language, 'studio.boardColor')}</label>
+          <label><input id="points-color" type="color" value={points} />{message(language, 'studio.pointsColor')}</label>
+          <button id="reset-colors" class="button secondary" type="button">{message(language, 'studio.resetColors')}</button>
         </div>
         <div class="actions">
-          <button id="start-here" class="button secondary" type="button">{message(language, 'studio.startHere')}</button>
-          <button id="end-here" class="button secondary" type="button">{message(language, 'studio.endHere')}</button>
+          <button type="button" class="button secondary" data-next="sync">{message(language, 'studio.chooseVideo')}</button>
+          <button type="button" class="button" data-next="trim">{message(language, 'studio.tab.trim')}</button>
         </div>
-      </fieldset>
-      <div class="clip-options">
-        <h3>{message(language, 'studio.syncVideo')}</h3>
-        <label class="picker">
-          <input id="clip-file" class="sr-only" type="file" accept="video/*,.mp4,.mov" />
-          <span class="button secondary">{message(language, 'studio.chooseVideo')}</span>
-          <span id="clip-name" class="file-name"></span>
-        </label>
+      </section>
+      <section class="step" id="panel-sync" aria-labelledby="tab-sync" hidden>
+        <h2>{message(language, 'studio.syncVideo')}</h2>
+        <p id="clip-status" role="status"></p>
         <div id="clip-controls" hidden>
           <p id="sync-hint" class="hint">{message(language, 'studio.syncHint')}</p>
-          <div class="actions">
-            <button id="align-clip" class="button secondary" type="button" disabled><span id="align-label">{message(language, 'studio.syncHere')}</span><span id="realign-label" hidden>{message(language, 'studio.resync')}</span></button>
-            <button id="remove-clip" class="button secondary" type="button">{message(language, 'studio.removeVideo')}</button>
+          <div class="times">
+            <span>{message(language, 'studio.matchTime')}</span><b id="match-clock"></b>
+            <span>{message(language, 'studio.videoPosition')}</span><b id="video-clock"></b>
           </div>
+          <button id="align-clip" class="button" type="button" disabled><span id="align-label">{message(language, 'studio.syncHere')}</span><span id="realign-label" hidden>{message(language, 'studio.resync')}</span></button>
+          <button type="button" class="button advance" id="to-trim" data-next="trim" hidden>{message(language, 'studio.tab.trim')}</button>
+          <p class="hint" id="clip-limit" hidden></p>
         </div>
-        <p id="clip-status" role="status"></p>
-      </div>
-    </li>
-
-    <li class="step" data-needs-file hidden>
-      <h2>{message(language, 'studio.create')}</h2>
-      <fieldset id="export-kind" class="choices kinds" hidden>
-        <legend class="sr-only">{message(language, 'studio.create')}</legend>
-        <label><input type="radio" name="export-kind" value="finished" checked /><span>{message(language, 'studio.finishedVideo')}<small>{message(language, 'studio.finishedHint')}</small></span></label>
-        <label><input type="radio" name="export-kind" value="scoreboard" /><span>{message(language, 'studio.scoreboardOnly')}<small>{message(language, 'studio.scoreboardHint')}</small></span></label>
-      </fieldset>
-      <output id="export-duration"></output>
-      <p id="export-note" class="hint" role="status"></p>
-      <div class="actions">
-        <button id="generate" class="button" type="button"><span id="generate-scoreboard">{message(language, 'studio.generate')}</span><span id="generate-finished" hidden>{message(language, 'studio.generateFinished')}</span></button>
-        <button id="cancel-export" class="button secondary" type="button" hidden>{message(language, 'studio.cancel')}</button>
-        <button id="share-video" class="button" type="button" hidden>{message(language, 'studio.share')}</button>
-        <a id="download" class="button" hidden>{message(language, 'studio.download')}</a>
-      </div>
-      <progress id="export-progress" max="1" value="0" aria-label={message(language, 'studio.working')} hidden></progress>
-      <p role="status" id="studio-status"></p>
-      <div id="edit-help" hidden>
-        <h3>{message(language, 'studio.editor')}</h3>
-        <p id="manual-help">{message(language, 'studio.editHint')}</p>
-        <p id="synced-help" hidden>{syncedBefore}<span id="overlay-start"></span>{syncedAfter}</p>
-      </div>
-      <div id="placement">
-        <h3>{message(language, 'studio.placement')}</h3>
-        <div class="guides">{formats.map(format => <figure>
-          <div class="guide" style={frameStyle(format.id)} aria-hidden="true"><span class="covered"></span><canvas width="300" height="90"></canvas></div>
-          <figcaption>{format.label}</figcaption>
-        </figure>)}</div>
-        <p class="hint">{message(language, 'studio.placementHint')}</p>
-      </div>
-    </li>
-  </ul>
+        <p class="hint" id="separate-clips">{message(language, 'studio.separateClips')}</p>
+        <div class="clip-options">
+          <label class="picker">
+            <input id="clip-file" class="sr-only" type="file" accept="video/*,.mp4,.mov" />
+            <span class="button secondary">{message(language, 'studio.chooseVideo')}</span>
+            <span id="clip-name" class="file-name"></span>
+          </label>
+          <button id="remove-clip" class="text-link" type="button" hidden>{message(language, 'studio.removeVideo')}</button>
+        </div>
+        <div id="video-format" class="choices" hidden>
+          <fieldset>
+            <legend>{message(language, 'studio.videoFormat')}</legend>
+            {formats.map(format => <label><input type="radio" name="video-format" value={format.id} data-style={frameStyle(format.id)} />{format.label}</label>)}
+          </fieldset>
+          <fieldset id="framing">
+            <legend>{message(language, 'studio.framing')}</legend>
+            <label><input type="radio" name="framing" value="contain" checked />{message(language, 'studio.wholeVideo')}</label>
+            <label><input type="radio" name="framing" value="cover" />{message(language, 'studio.fillFrame')}</label>
+          </fieldset>
+          <fieldset id="edge-distance">
+            <legend>{message(language, 'studio.edgeDistance')}</legend>
+            {margins.map(margin => <label><input type="radio" name="edge-margin" value={margin.id} checked={margin.id === 'medium'} />{margin.label}</label>)}
+          </fieldset>
+        </div>
+      </section>
+      <section class="step" id="panel-trim" aria-labelledby="tab-trim" hidden>
+        <h2>{message(language, 'studio.clipToExport')}</h2>
+        <button type="button" id="sync-required" class="text-link" data-next="sync">{message(language, 'studio.syncFirst')}</button>
+        <fieldset id="trim">
+          <legend class="sr-only">{message(language, 'studio.clipToExport')}</legend>
+          <div class="trim-times">
+            <label for="trim-start">{message(language, 'studio.trimStart')} <span id="start-time"></span></label>
+            <label for="trim-end">{message(language, 'studio.trimEnd')} <span id="end-time"></span></label>
+          </div>
+          <div class="trim-range">
+            <div class="trim-rail" aria-hidden="true"></div>
+            <input id="trim-start" type="range" min="0" step="1" value="0" />
+            <input id="trim-end" type="range" min="0" step="1" value="100" />
+          </div>
+          <div class="actions">
+            <button id="start-here" class="button secondary" type="button">{message(language, 'studio.startHere')}</button>
+            <button id="end-here" class="button secondary" type="button">{message(language, 'studio.endHere')}</button>
+          </div>
+          <button type="button" id="all-time" class="text-link">{message(language, 'studio.fullRange')}</button>
+          <p class="hint" id="trim-limit" hidden></p>
+          <button type="button" id="fit-limit" class="text-link" hidden>
+            <span id="fit-download">{message(language, 'studio.fitLimit', durationText(maxBufferedMs))}</span>
+            <span id="fit-disk">{message(language, 'studio.fitLimit', durationText(maxFinishedMs))}</span>
+          </button>
+        </fieldset>
+        <button type="button" class="button advance" data-next="export">{message(language, 'studio.create')}</button>
+      </section>
+      <section class="step" id="panel-export" aria-labelledby="tab-export" hidden>
+        <h2>{message(language, 'studio.create')}</h2>
+        <div id="quality" hidden>
+          <label class="select-field">{message(language, 'studio.resolution')}
+            <select id="resolution"><option value="1080">1080p · Full HD</option><option value="720">720p · HD</option></select>
+          </label>
+          <p class="hint" id="estimate"></p>
+          <p class="hint" id="save-hint" hidden>{message(language, 'studio.saveHint')}</p>
+          <p class="hint">{message(language, 'studio.finishedHint')}</p>
+        </div>
+        <p class="hint" id="overlay-hint">{message(language, 'studio.scoreboardHint')}</p>
+        <button class="text-link" type="button" id="export-sync" data-next="sync" hidden>{message(language, 'studio.tab.sync')}</button>
+        <output id="export-duration"></output>
+        <p id="export-note" class="hint" role="status"></p>
+        <button class="text-link" type="button" id="export-trim" data-next="trim" hidden>{message(language, 'studio.tab.trim')}</button>
+        <div class="actions">
+          <button id="generate" class="button" type="button"><span id="generate-scoreboard">{message(language, 'studio.generate')}</span><span id="generate-finished" hidden>{message(language, 'studio.generateFinished')}</span></button>
+          <button id="cancel-export" class="button secondary" type="button" hidden>{message(language, 'studio.cancel')}</button>
+          <button id="share-video" class="button" type="button" hidden>{message(language, 'studio.share')}</button>
+          <a id="download" class="button" hidden>{message(language, 'studio.download')}</a>
+        </div>
+        <progress id="export-progress" max="1" value="0" aria-label={message(language, 'studio.working')} hidden></progress>
+        <span id="percent"></span>
+        <p role="status" id="studio-status" tabindex="-1"></p>
+        <div id="edit-help" hidden>
+          <h3>{message(language, 'studio.editor')}</h3>
+          <p id="manual-help">{message(language, 'studio.editHint')}</p>
+          <p id="synced-help" hidden>{syncedBefore}<span id="overlay-start"></span>{syncedAfter}</p>
+        </div>
+        <div id="placement">
+          <h3>{message(language, 'studio.placement')}</h3>
+          <div class="guides">{formats.map(format => <figure>
+            <div class="guide" style={frameStyle(format.id)} aria-hidden="true"><span class="covered"></span><canvas width="300" height="90"></canvas></div>
+            <figcaption>{format.label}</figcaption>
+          </figure>)}</div>
+          <p class="hint">{message(language, 'studio.placementHint')}</p>
+        </div>
+      </section>
+    </div>
+  </div>
+  <dialog id="magnifier" aria-label={message(language, 'studio.zoom')}>
+    <form method="dialog"><button class="text-link" aria-label={message(language, 'studio.close')}>×</button></form>
+    <canvas width="600" height="180"></canvas>
+  </dialog>
 </section>
 <script>
   import { initStudio } from '../lib/videoScoreStudio';
   initStudio();
 </script>
 <style>
-  .studio { max-width: 46rem; margin-inline: auto; padding-block: clamp(2rem, 6vw, 5rem); }
-  .studio h1 { font-size: clamp(2.4rem, 7vw, 4rem); line-height: 1.03; margin-bottom: 1rem; }
-  .studio p { line-height: 1.55; }
-  .lead { margin: 1rem 0 .75rem; font-size: 1.15rem; }
-  .how { margin: 0 0 2rem; }
-  .studio-steps { list-style: none; display: grid; gap: 1rem; padding: 0; margin: 0; }
-  .step { padding: clamp(1rem, 3vw, 1.25rem); border: 1px solid #c3d0ca; border-radius: .75rem; background: white; }
-  .step h2 { font-size: 1.15rem; margin: 0 0 1rem; }
+  :where(h1,h2,h3,p,figure) { margin: 0; }
+  .step { min-width: 0; padding: clamp(1rem, 3vw, 1.25rem); border: 1px solid #c3d0ca; border-radius: .75rem; background: white; }
+  .step h2 { font-size: 1.35rem; font-weight: 700; line-height: 1.2; margin: 0 0 1rem; }
   .step h3 { font-size: 1rem; font-weight: 600; margin: 1.25rem 0 .25rem; }
   .studio label { display: grid; gap: .45rem; font-weight: 600; }
   .picker { display: flex !important; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; cursor: pointer; }
   .picker:focus-within .button { outline: 3px solid var(--signal); outline-offset: 2px; }
   #file-name, .file-name { font-weight: 400; overflow-wrap: anywhere; }
-  .summary { margin: .9rem 0 0; font-variant-numeric: tabular-nums; }
   input { font: inherit; max-width: 100%; min-width: 0; }
   input[type=text] { min-height: 44px; padding: .55rem .65rem; border: 1px solid #758f85; border-radius: .35rem; background: white; color: #122e2a; }
   .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .8rem; margin: 0 0 1rem; }
@@ -263,9 +346,9 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .name-format label { display: flex; align-items: center; gap: .55rem; min-height: 44px; padding: .5rem .65rem; border: 1px solid #c3d0ca; border-radius: .5rem; cursor: pointer; }
   .name-format label:has(:checked) { border-color: #16684f; background: #e8f3ed; }
   .name-format input { flex: none; width: 1rem; height: 1rem; margin: 0; accent-color: #16684f; }
-  .name-format small, #score-example small { display: block; color: var(--muted); font-weight: 400; }
+  .name-format small { display: block; color: var(--muted); font-weight: 400; }
   #score-example { margin: 0; }
-  #score-example figcaption { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; margin-bottom: .35rem; font-weight: 600; }
+  #score-example figcaption { display: flex; align-items: center; font-size: .9rem; color: var(--muted); justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; }
   .team, .service-set { border: 0; min-width: 0; padding: 0; margin: 0; }
   .team legend, .service-set legend { padding: 0; margin-bottom: .4rem; font-weight: 600; }
   .player { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .85fr); gap: .35rem; margin-bottom: .35rem; }
@@ -288,8 +371,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .colors { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.5rem; margin: 0 0 1rem; }
   .colors label { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
   input[type=color] { flex: none; width: 3.25rem; height: 44px; padding: .25rem; border: 1px solid #758f85; border-radius: .35rem; background: white; cursor: pointer; }
-  #match-position, #video-position { margin-top: 1rem; }
-  canvas { width: min(100%, 360px); height: auto; display: block; border-radius: .35rem; }
+  canvas { width: min(100%, 600px); margin: auto; height: auto; display: block; border-radius: .35rem; }
   .preview.framed { position: relative; width: min(100%, 54vh * var(--ratio)); aspect-ratio: var(--frame); margin-inline: auto; overflow: hidden; border-radius: .35rem; background: black; }
   video { display: block; width: 100%; height: 100%; object-fit: var(--framing, contain); }
   .framed canvas, .guide canvas, .example canvas { position: absolute; left: var(--board-x); top: var(--board-y); width: var(--board-width); border-radius: 0; pointer-events: none; }
@@ -299,13 +381,10 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .choices legend { padding: 0; font-weight: 600; }
   .choices label { display: flex; align-items: center; gap: .5rem; min-height: 44px; font-weight: 400; cursor: pointer; }
   .choices input { flex: none; width: 1.2rem; height: 1.2rem; margin: 0; accent-color: #16684f; }
-  .kinds { display: grid; gap: .6rem; }
-  .kinds span { font-weight: 600; }
-  .kinds small { display: block; font-size: .92rem; font-weight: 400; color: var(--muted); }
   .guides { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem; margin-top: .65rem; }
   .guides figure { margin: 0; }
   .guides figcaption { margin-top: .35rem; font-size: .88rem; }
-  .guide { position: relative; height: 100px; aspect-ratio: var(--frame); overflow: hidden; border-radius: .35rem; background: #235443 var(--studio-court-image, none) center / cover; }
+  .guide { position: relative; height: 100px; aspect-ratio: var(--frame); overflow: hidden; border-radius: .35rem; background: #235443 var(--studio-court-image, linear-gradient(140deg,#346858,#52889b)) center / cover; }
   .covered { position: absolute; inset: 0; }
   .covered::before { content: ''; position: absolute; inset: var(--covered); box-shadow: 0 0 0 100vmax #0009; }
   .example { position: relative; aspect-ratio: var(--frame); overflow: hidden; margin-bottom: 1rem; border-radius: .5rem; background: #235443 var(--studio-court-image, none) center / cover; }
@@ -331,10 +410,9 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .trim-range input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--ink); }
   .trim-range input:focus-visible::-moz-range-thumb { outline: 2px solid var(--ink); }
   .hint { color: var(--muted); font-size: .92rem; margin: .5rem 0 0; }
-  .clip-options { margin-top: 1.25rem; border-top: 1px solid #c3d0ca; padding-top: 1rem; }
-  .clip-options h3 { margin: 0 0 .65rem; }
-  #clip-controls .actions { margin-top: .65rem; }
-  #export-progress { display: block; width: min(100%, 22rem); margin-top: .9rem; accent-color: #16684f; }
+  .clip-options { margin-block: 1rem; }
+
+  #export-progress { display: block; width: 100%; margin-top: .9rem; accent-color: #16684f; }
   #export-note { margin: 0 0 .7rem; }
   .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
   .studio .secondary { color: var(--ink); background: white; border: 1px solid #758f85; }
@@ -346,4 +424,108 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   #edit-help p { margin: 0; }
   .studio [hidden] { display: none !important; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  .studio { width: min(75rem, 100% - clamp(2rem, 8vw, 7rem)); margin-inline: auto; padding-block: clamp(1.25rem, 3vw, 3rem); line-height: 1.5; }
+  .studio h1 { font-size: clamp(2.1rem, 4vw, 3.75rem); font-weight: 700; line-height: 1.05; letter-spacing: -.04em; text-wrap: balance; overflow-wrap: anywhere; }
+  .studio button { cursor: pointer; }
+  #panel-board > .actions > * { flex: auto; }
+  #all-time:disabled { text-decoration: none; opacity: .65; }
+  .studio button:disabled { cursor: default; }
+  #separate-clips { font-size: .86rem; }
+  [data-zoom] { display: inline-flex; gap: .4rem; align-items: center; }
+  .monitor-head [data-zoom] { visibility: hidden; }
+  .preview.framed ~ .monitor-head [data-zoom] { visibility: visible; }
+  .studio .button { display: inline-flex; justify-content: center; align-items: center; gap: .5rem; font-size: .95rem; padding: .75rem 1.15rem; min-height: 48px; }
+  .studio svg { width: 1.12rem; height: 1.12rem; flex: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+  .studio :is(button,input,select,summary):focus-visible { outline: 3px solid #24815d; outline-offset: 3px; }
+  .text-link { font: inherit; color: var(--ink); background: transparent; border: 0; font-size: .9rem; font-weight: bold; padding: .5rem 0; min-height: 44px; text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+  .intro, .outputs, .editor { display: grid; gap: 5%; grid-template-columns: 42fr 54fr; align-items: center; }
+  .intro { padding-block: 1rem 3.4rem; }
+  .product { color: #24674d; font-weight: 700; font-size: .95rem; margin-bottom: .7rem; }
+  .lead { font-size: clamp(1rem,1.45vw,1.2rem); margin: 1.3rem 0 1.65rem; text-wrap: balance; color: var(--muted); }
+  .private { display: flex; align-items: center; gap: .4rem; font-size: .9rem; color: var(--muted); margin: .9rem 0 1.4rem; }
+  .help { border-top: 1px solid #cbdacf; padding-top: .75rem; font-size: .94rem; }
+  .help summary { cursor: pointer; font-weight: bold; padding-block: .3rem; }
+  .help p { margin-top: .5rem; }
+  .help a { text-decoration: underline; }
+  .intro .example { border-radius: .9rem; margin: 0 0 .25rem; }
+  .outputs { grid-template-columns: 1fr 1fr; align-items: start; border-top: 1px solid #cbdacf; padding-top: 2.3rem; }
+  .outputs > div { display: grid; grid-template-columns: auto 1fr; gap: .3rem 1rem; }
+  .outputs svg { grid-row: span 2; width: 3.25rem; height: 3.25rem; padding: .8rem; background: #dff1e4; border-radius: .95rem; }
+  .outputs p { color: var(--muted); max-width: 26rem; }
+  .outputs h2 { font-weight: bold; font-size: 1.3rem; letter-spacing: -.02em; }
+  .project, .summary, .stages, .monitor-head { display: flex; align-items: center; gap: .5rem 1rem; justify-content: space-between; flex-wrap: wrap; }
+  .project > div { min-width: 0; }
+  .project #file-name { font-weight: 700; letter-spacing: -.04em; line-height: 1.12; font-size: clamp(1.35rem,3vw,2.2rem); }
+  .summary { justify-content: flex-start; color: var(--muted); font-size: .92rem; }
+  .summary .picker:focus-within { outline: 3px solid #24815d; }
+  .kinds { border: 0; border-radius: 1.6rem; background: #e4eee7; display: flex; padding: 4px; min-width: 0; max-width: 100%; margin: 0; }
+  .kinds label { font-size: .91rem; padding: .55rem 1rem; cursor: pointer; border-radius: 1.6rem; line-height: 1.2; align-items: center; min-height: 44px; text-align: center; overflow-wrap: anywhere; }
+  .kinds label:has(:checked) { background: white; box-shadow: 0 1px 4px #1d432b26; }
+  .kinds input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .kinds label:focus-within { outline: 3px solid #24815d; }
+  .stages { margin: .8rem 0 1.65rem; justify-content: flex-start; gap: 1.75rem; border-bottom: 1px solid #cbdacf; }
+  .stages button { background: transparent; color: var(--muted); min-height: 48px; border: 0; padding: .55rem 0; font: inherit; font-weight: bold; position: relative; }
+  .stages button[aria-pressed=true] { color: var(--ink); }
+  .stages button[aria-pressed=true]::after { content: ''; position: absolute; inset: auto 0 -1px; height: 3px; background: #116343; }
+  .editor { grid-template-columns: minmax(0, 1fr) minmax(22rem, 36%); align-items: start; gap: 3%; }
+  .monitor { position: sticky; top: 7.25rem; background: #f7f8f4; z-index: 1; min-width: 0; }
+  .monitor-head { margin-top: .45rem; font-size: .94rem; }
+  .monitor .scrubber { margin-top: 0; }
+  .preview:not(.framed) { display: grid; place-items: center; aspect-ratio: 16/9; padding: 6%; border-radius: .8rem; background: #e1eee5; }
+  .preview:not(.framed) canvas { box-shadow: 0 6px 20px #08382120; }
+  .preview.framed { border-radius: .8rem; }
+  .presets { display: flex; gap: .35rem; margin-block: .75rem; }
+  .presets button { border: 1px solid #c3d0ca; background: white; padding: 5px; width: 64px; height: 44px; border-radius: .6rem; }
+  .presets button[aria-pressed=true] { outline: 2px solid #146547; outline-offset: -2px; }
+  .presets span { display: block; height: 100%; border-radius: .35rem; }
+  .times { display: grid; grid-template-columns: 1fr auto; gap: .45rem; font-variant-numeric: tabular-nums; margin-block: 1rem; }
+  .studio .step > h2 { margin-bottom: .8rem; }
+  .step .advance { margin-top: .85rem; width: 100%; }
+  #align-clip, #generate, #cancel-export { width: 100%; }
+  #export-note:not(:empty), #clip-status:not(:empty) { padding: .65rem .88rem; background: #edf5ee; border-radius: .55rem; margin-bottom: 1rem; }
+  #file-status:not(:empty) { margin-block: 0 1rem; background: #fff0ea; padding: .85rem; border-radius: .5rem; }
+  #studio-status:not(:empty) { margin-top: .8rem; scroll-margin-bottom: 1.5rem; }
+  #percent:empty { display: none; }
+  #percent { display: block; font-variant-numeric: tabular-nums; font-size: .95rem; margin-top: .5rem; }
+  #magnifier { margin: auto; width: min(95vw, 44rem); border: none; padding: 0 1rem 1.5rem; border-radius: 1rem; }
+  #magnifier::backdrop { background: #031e17b8; }
+  #magnifier form { text-align: right; }
+  #magnifier button { font-size: 1.6rem; width: 44px; text-decoration: none; }
+  @media (max-width: 55rem) {
+    .studio { padding-top: 1.4rem; width: min(100% - 2.5rem, 40rem); }
+    .intro, .outputs, .editor { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
+    .intro { padding: 0 0 1rem; }
+    .lead { margin: .9rem 0 1.2rem; }
+    .private { margin: .7rem 0 1rem; font-size: .83rem; }
+    .outputs { padding-top: 1.3rem; }
+    .outputs h2 { font-size: 1.12rem; }
+    .outputs svg { width: 2.55rem; height: 2.55rem; padding: .62rem; }
+    .outputs p, .help, .text-link, #score-example figcaption { font-size: .875rem; }
+    .project { gap: .35rem; }
+    .project > div, .kinds { width: 100%; }
+    .summary { font-size: .82rem; gap: .25rem .65rem; }
+    .kinds label { flex: 1; padding-inline: .35rem; font-size: .85rem; }
+    .stages { justify-content: space-between; margin: .3rem 0 .85rem; gap: 0 .5rem; }
+    .stages button { font-size: .85rem; min-height: 44px; }
+    .monitor { top: 5.1rem; }
+    .preview:not(.framed) { padding: 0; background: none; aspect-ratio: auto; }
+    .preview.framed { width: min(100%, 32svh * var(--ratio)); }
+    .monitor-head { margin: 0; font-size: .84rem; }
+    .step { background: none; padding: 0; border: 0; }
+    .editor { gap: .75rem; }
+    .intro .actions { gap: .5rem; }
+    .intro .button { padding-inline: .6rem; font-size: .86rem; gap: .35rem; width: 100%; }
+    .intro .actions > * { flex: 1 0 max-content; }
+    .intro h1 { font-size: clamp(2rem,9vw,2.55rem); text-wrap: balance; }
+    #score-time { font-size: .87rem; }
+    .step :is(input,select,button,summary) { scroll-margin-top: 46svh; }
+    .times { gap: .1rem; margin-block: .65rem; font-size: .94rem; }
+    #sync-hint { line-height: 1.36; }
+  }
+  @media (max-width: 55rem) and (max-height: 690px), (max-height: 530px) { .monitor { position: static; } }
+  @media (max-width: 370px) {
+    .studio { width: calc(100% - 2rem); }
+    .intro .button, .stages button { font-size: .8rem; }
+  }
 </style>

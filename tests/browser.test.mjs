@@ -88,21 +88,24 @@ test('name formats appear after a successful import and reach the export', async
   await player.fill('Émilie de Souza');
   await format('family').check();
   await drew(600, 'Émilie D.');
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
   await drew(1200, 'Émilie D.');
+  await page.locator('#tab-board').click();
   await format('full').check();
   await drew(600, 'Émilie de Souza');
-  assert.equal(await page.locator('#download').isVisible(), false);
+  assert.equal(await page.locator('#download').getAttribute('href'), null);
   assert.equal(await player.inputValue(), 'Émilie de Souza');
-  await page.locator('#score-file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.locator('#replace-file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
   await page.locator('#file-status').filter({ hasText: /\S/ }).waitFor();
-  assert.equal(await example.isVisible(), true);
-  assert.equal(await choices.isVisible(), false);
-  await page.locator('#score-file').setInputFiles(fixture);
-  await format('given').check();
-  await drew(600, 'É. de Souza');
+  assert.equal(await example.isVisible(), false);
+  assert.equal(await choices.isVisible(), true);
   assert.equal(await player.inputValue(), 'Émilie de Souza');
+  await page.locator('#replace-file').setInputFiles(fixture);
+  await page.locator('#file-name').filter({ hasText: 'video_score_v1.json' }).waitFor();
+  assert.equal(await player.inputValue(), '', 'demo edits do not become personal defaults');
+  assert.equal(await format('full').isChecked(), true);
 });
 
 test('the preview draws score changes, and the download starts at the selected point', async t => {
@@ -129,6 +132,7 @@ test('the preview draws score changes, and the download starts at the selected p
     input.value = '5000';
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const downloadEvent = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -158,6 +162,7 @@ test('scoreboard frames cover each rally exactly, even when a long rally precede
   await page.locator('#score-file').setInputFiles({
     name: 'rallies.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(match)),
   });
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const saved = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -191,15 +196,17 @@ test('chosen colors reach the preview and the exported scoreboard, and can be re
   await page.locator('#points-color').fill('#202080');
   assert.deepEqual(await colors(), [[255, 255, 255], [32, 32, 128]]);
 
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
   const exported = await framePixels(page, [[10, 130], [1190, 130]]);
   near(exported[0], [255, 255, 255]);
   near(exported[1], [32, 32, 128]);
 
+  await page.locator('#tab-board').click();
   await page.locator('#reset-colors').click();
   assert.deepEqual(await colors(), standard);
-  assert.equal(await page.locator('#download').isVisible(), false, 'a video in the old colors is no longer offered');
+  assert.equal(await page.locator('#download').getAttribute('href'), null, 'a video in the old colors is no longer offered');
 });
 
 test('marks set at the current point select the part to export, and a mark past the other starts again', async t => {
@@ -207,6 +214,7 @@ test('marks set at the current point select the part to export, and a mark past 
   t.after(() => page.close());
   await page.goto(home + 'en/studio/');
   await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('#tab-trim').click();
   const selection = async () => [await page.locator('#trim-start').inputValue(), await page.locator('#trim-end').inputValue()];
   assert.equal(await page.locator('#end-here').isDisabled(), true);
   await page.locator('#next-point').click();
@@ -226,13 +234,16 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   t.after(() => page.close());
   await page.goto(home + 'en/studio/');
   await page.locator('#score-file').setInputFiles(fixture);
-  assert.equal(await page.locator('#export-kind').isVisible(), false);
+  await page.locator('#export-kind').waitFor();
+  assert.equal(await page.locator('input[value="scoreboard"]').isChecked(), true);
 
   // Studio's own export is a valid landscape clip: 30 seconds, no sound.
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const clipEvent = page.waitForEvent('download');
   await page.locator('#download').click();
   const clip = await (await clipEvent).path();
+  await page.locator('#tab-sync').click();
   await page.locator('#clip-file').setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: await readFile(clip) });
   await page.locator('#video-format').waitFor({ state: 'visible' });
   assert.equal(await page.locator('#generate').isDisabled(), true);
@@ -246,6 +257,7 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   assert.equal(await left(), 24);
   await page.locator('input[value="small"]').check();
   assert.equal(await left(), 12);
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
   const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 120], [18, 120], [496, 120]]);
@@ -253,9 +265,11 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   near(inside, [8, 56, 33]);
   near(rightOfBoard, [0, 0, 0]);
 
+  await page.locator('#tab-sync').click();
   await page.locator('input[value="vertical"]').check();
   assert.equal(await page.locator('#edge-distance').isVisible(), false);
   assert.equal(await page.locator('#framing').isVisible(), true);
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const finishedEvent = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -269,7 +283,8 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
     assert.ok(Math.abs(await input.computeDuration() - 30) < 0.1);
   } finally { input.dispose(); }
 
-  await page.locator('input[value="scoreboard"]').check();
+  await page.locator('#export-kind label').last().click();
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const overlayEvent = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -283,6 +298,7 @@ test('a browser without an encoder can preview the score and explains why export
   await page.goto(home + 'en/studio/');
   await page.locator('#score-file').setInputFiles(fixture);
   await page.locator('#score-board').waitFor({ state: 'visible' });
+  await page.locator('#tab-export').click();
   await page.locator('#studio-status.error').waitFor();
   assert.match(await page.locator('#studio-status').innerText(), /H\.264/);
   assert.equal(await page.locator('#generate').isDisabled(), true);
@@ -300,13 +316,15 @@ test('player flags and the recorded or manually supplied server reach the MP4 an
   await page.locator('.player-flag').nth(1).selectOption('FR');
   const description = page.locator('#score-description');
   assert.match(await description.textContent(), /Serving · Fernández Ruiz/);
+  await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state:'visible' });
   const [ball, flag] = await framePixels(page, [[866,176],[46,175]]);
   near(ball,[222,245,127]);
   near(flag,[255,255,255]);
 
-  await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('#replace-file').setInputFiles(fixture);
+  await page.locator('#file-name').filter({ hasText: 'video_score_v1.json' }).waitFor();
   assert.equal(await player.inputValue(), '');
   assert.equal(await page.locator('.player-flag').nth(1).inputValue(), '');
   assert.doesNotMatch(await description.textContent(), /Serving/);
@@ -329,6 +347,7 @@ test('the flag list suggests likely countries, names home nations and remembers 
   });
   await page.goto(url);
   await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('#workspace').waitFor();
   const flag = page.locator('.player-flag');
   const suggested = (i) => flag.nth(i).locator('optgroup').first().locator('option').evaluateAll(options => options.map(o => o.value));
   assert.equal((await suggested(1))[0], 'FR');
@@ -359,8 +378,176 @@ test('the flag list suggests likely countries, names home nations and remembers 
   await page.locator('.player-name').nth(1).fill('Lucía Ruiz');
   await page.reload();
   await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('#workspace').waitFor();
   assert.equal(await page.locator('.player-name').nth(0).inputValue(), 'Inès Martin');
   assert.equal(await flag.nth(0).inputValue(), 'JP');
   assert.equal(await page.locator('.player-name').nth(1).inputValue(), '');
   assert.match(await page.locator('#score-description').textContent(), /Inès Martin/);
+});
+
+test('long finished videos stream to a local file, with a device fallback and atomic cancellation', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  const data = JSON.parse(await readFile(fixture, 'utf8'));
+  data.durationMs = 7_200_000;
+  data.points.forEach((point, i) => { point.atMs = [10_000, 3_600_000, 7_100_000][i]; });
+  // Exercise real file writes in the isolated browser's private filesystem. Only the native picker is replaced.
+  await page.addInitScript(() => {
+    window.showSaveFilePicker = async () => {
+      if (window.action === 'dismiss') throw new DOMException('cancel', 'AbortError');
+      const directory = await navigator.storage.getDirectory();
+      const handle = await directory.getFileHandle('scored.mp4', { create: true });
+      window.output = handle;
+      if (window.action === 'cancel' || window.action === 'full') {
+        const createWritable = handle.createWritable.bind(handle);
+        handle.createWritable = async () => {
+          const writer = await createWritable();
+          if (window.action === 'cancel') document.querySelector('#cancel-export').click();
+          else writer.write = async () => { throw new DOMException('disk full', 'QuotaExceededError'); };
+          return writer;
+        };
+      }
+      return handle;
+    };
+  });
+  await page.goto(home + 'en/studio/');
+  await page.locator('#score-file').setInputFiles({
+    name: 'long.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
+  });
+  await page.locator('#tab-export').click();
+  await page.locator('#generate').click();
+  const event = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const clip = await readFile(await (await event).path());
+  await page.locator('#tab-sync').click();
+  await page.locator('#clip-file').setInputFiles({ name: 'original.mp4', mimeType: 'video/mp4', buffer: clip });
+  await page.locator('#align-clip').click();
+  await page.locator('#tab-export').click();
+  await page.locator('#resolution').selectOption('720');
+  assert.match(await page.locator('#estimate').textContent(), /3\.6.*5\.4/);
+  assert.ok(await page.locator('#save-hint').isVisible());
+  const run = async (action, expected) => {
+    await page.evaluate(action => { window.action = action; }, action);
+    await page.locator('#generate').click();
+    await page.locator('#studio-status').filter({ hasText: expected }).waitFor();
+  };
+  await run('dismiss', /canceled/i);
+  await run('save', /Video saved/);
+  const savedFile = () => page.evaluate(async () => Array.from(new Uint8Array(await (await window.output.getFile()).arrayBuffer())));
+  const saved = await savedFile();
+  const input = new Input({ formats: [MP4], source: new BufferSource(Uint8Array.from(saved)) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    assert.deepEqual([await track.getDisplayWidth(), await track.getDisplayHeight()], [1280, 720]);
+    assert.ok(Math.abs(await input.computeDuration() - 7200) < 0.1);
+  } finally { input.dispose(); }
+  await run('cancel', /canceled/i);
+  assert.deepEqual(await savedFile(), saved, 'a cancelled conversion must leave the old file intact');
+  await run('full', /Export failed/);
+  assert.deepEqual(await savedFile(), saved, 'a failed write must leave the old file intact');
+
+  const fallback = await browser.newPage();
+  t.after(() => fallback.close());
+  await fallback.addInitScript(() => { delete window.showSaveFilePicker; });
+  await fallback.goto(home + 'en/studio/');
+  await fallback.locator('#score-file').setInputFiles(fixture);
+  await fallback.locator('#tab-sync').click();
+  await fallback.locator('#clip-file').setInputFiles({ name: 'long.mp4', mimeType: 'video/mp4', buffer: clip });
+  await fallback.locator('#clip-limit').filter({ hasText: /10 minutes/ }).waitFor();
+  await fallback.locator('#align-clip').click();
+  await fallback.locator('#tab-export').click();
+  assert.match(await fallback.locator('#export-note').textContent(), /10 minutes/);
+  assert.equal(await fallback.locator('#generate').isDisabled(), true);
+  await fallback.locator('#export-trim').click();
+  assert.ok(await fallback.locator('#trim-limit').isVisible());
+  await fallback.locator('#fit-limit').click();
+  assert.equal(await fallback.locator('#trim-end').inputValue(), '600000');
+  assert.equal(await fallback.locator('#generate').isDisabled(), false);
+  await fallback.locator('#all-time').click();
+  assert.equal(await fallback.locator('#generate').isDisabled(), true);
+  await fallback.locator('#tab-export').click();
+  await fallback.locator('#export-kind label').last().click();
+  assert.equal(await fallback.locator('#generate').isDisabled(), false);
+});
+
+test('a bad replacement keeps the sync, trim, appearance and ready download', async t => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#try-demo').click();
+  await page.locator('.presets button').nth(1).click();
+  await page.locator('#tab-export').click();
+  await page.locator('#generate').click();
+  const event = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const clip = await readFile(await (await event).path());
+  await page.locator('#tab-sync').click();
+  await page.locator('#clip-file').setInputFiles({ name: 'match.mp4', mimeType: 'video/mp4', buffer: clip });
+  await page.locator('#next-point').click();
+  await page.locator('#align-clip').click();
+  assert.equal(await page.locator('#match-clock').textContent(), '0:08');
+  assert.equal(await page.locator('#video-clock').textContent(), '0:00');
+  await page.locator('#tab-trim').click();
+  await page.locator('#next-point').click();
+  await page.locator('#end-here').click();
+  await page.locator('#tab-export').click();
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor();
+  const ready = await page.locator('#download').getAttribute('href');
+  await page.locator('#tab-sync').click();
+  await page.locator('#clip-file').setInputFiles({ name: 'broken.mp4', mimeType: 'video/mp4', buffer: Buffer.from('bad') });
+  await page.locator('#clip-status.error').waitFor();
+  assert.equal(await page.locator('#download').getAttribute('href'), ready);
+  await page.locator('#tab-export').click();
+  await page.locator('#replace-file').setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.locator('#file-status').filter({ hasText: /illisible/ }).waitFor();
+  assert.equal(await page.locator('#download').getAttribute('href'), ready);
+  assert.equal(await page.locator('#trim-end').inputValue(), '17000');
+  assert.equal(await page.locator('#clip-name').textContent(), 'match.mp4');
+  await page.reload();
+  await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('#score-board').waitFor();
+  assert.equal(await page.locator('#panel-color').inputValue(), '#112b53');
+  assert.equal(await page.locator('.player-name').first().inputValue(), '');
+});
+
+test('the loaded editor works offline when the browser blocks saved preferences', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('blocked', 'SecurityError'); } });
+  });
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#try-demo').waitFor();
+  await page.context().setOffline(true);
+  await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('.player-name').first().fill('Camille');
+  await page.locator('.presets button').nth(2).click();
+  await page.locator('#tab-export').click();
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor();
+  assert.match(await page.locator('#download').getAttribute('href'), /^blob:/);
+});
+
+test('the start actions, magnifier and editor fit all six languages at phone width', async t => {
+  const page = await browser.newPage({ viewport: { width: 360, height: 780 } });
+  t.after(() => page.close());
+  for (const language of languages) {
+    await page.goto(home + language.toLowerCase() + '/studio/');
+    const demo = page.locator('#try-demo');
+    await demo.waitFor();
+    const bounds = await demo.boundingBox();
+    assert.ok(bounds.y + bounds.height <= 780, language);
+    await page.locator('#welcome [data-zoom]').click();
+    assert.ok(await page.locator('#magnifier').isVisible());
+    await page.keyboard.press('Escape');
+    await demo.click();
+    await page.locator('#workspace').waitFor();
+    assert.ok(await page.locator('.player-flag').first().inputValue());
+    for (const id of ['board', 'sync', 'trim', 'export']) {
+      await page.locator('#tab-' + id).click();
+      assert.ok(await page.locator('#panel-' + id).isVisible());
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), language + ' ' + id);
+    }
+  }
 });

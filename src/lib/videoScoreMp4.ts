@@ -1,8 +1,8 @@
 import {
-  ALL_FORMATS, BlobSource, BufferTarget, CanvasSource, Conversion, Input, Mp4OutputFormat, Output, Quality, canEncodeVideo,
+  ALL_FORMATS, BlobSource, BufferTarget, CanvasSource, Conversion, Input, Mp4OutputFormat, Output, Quality, StreamTarget, canEncodeVideo,
 } from 'mediabunny';
 import type { BoardStyle } from './boardColors';
-import { boardPlace, encodingFor, videoFormats, type EdgeMargin, type Framing, type VideoFormat } from './videoFormats';
+import { encodingFor, exportMode, outputFrame, type Resolution, type EdgeMargin, type Framing, type VideoFormat } from './videoFormats';
 import { scoreAt, scoreIndexAtTime, type ClipRange, type VideoScore } from './videoScore';
 import { drawBoard, panelHeight, panelWidth, type BoardLabels, type Roster } from './videoScoreBoard';
 
@@ -51,6 +51,8 @@ export async function renderScoreMp4(match: VideoScore, roster: Roster, range: C
 
 export interface FinishedVideo {
   clip: Blob;
+  destination?: FileSystemFileHandle;
+  resolution: Resolution;
   /** The part of the clip to keep, on the clip's own clock. */
   range: ClipRange;
   /** Match time at the start of the clip. */
@@ -61,13 +63,15 @@ export interface FinishedVideo {
   style: BoardStyle;
   signal: AbortSignal;
   onProgress: (progress: number) => void;
+  onFinalizing: () => void;
 }
 
 /** Draw the scoreboard on the clip itself. Sound is kept when the browser can carry it over. */
 export async function renderFinishedMp4(match: VideoScore, roster: Roster, labels: BoardLabels, options: FinishedVideo) {
   const { clip, range, offsetMs, format, framing, margin, style, signal, onProgress } = options;
-  const frame = videoFormats[format];
-  const place = boardPlace(format, margin);
+  if (exportMode(range.endMs - range.startMs, !!options.destination) === 'trim') throw new Error('unsupported-clip');
+  const frame = outputFrame(format, margin, options.resolution);
+  const place = frame.board;
   const canvas = document.createElement('canvas');
   canvas.width = frame.width;
   canvas.height = frame.height;
@@ -79,12 +83,21 @@ export async function renderFinishedMp4(match: VideoScore, roster: Roster, label
   let drawn: number | undefined;
 
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(clip) });
+  let file: FileSystemWritableFileStream | undefined;
   try {
     const video = await input.getPrimaryVideoTrack();
     if (!video) throw new Error('unsupported-clip');
     const { averagePacketRate } = await video.computePacketStats(120);
-    const { bitrate, frameRate } = encodingFor(averagePacketRate);
-    const target = new BufferTarget();
+    const { bitrate, frameRate } = encodingFor(averagePacketRate, options.resolution);
+    signal.throwIfAborted();
+    // StreamTarget closes its stream even on cancel. Commit the actual file only after
+    // a successful conversion, so cancel and write failures preserve any previous file.
+    file = await options.destination?.createWritable();
+    const target = file
+      ? new StreamTarget(new WritableStream({ write: chunk => file!.write(chunk) }), { chunked: true })
+      : new BufferTarget();
+    let bytes = 0;
+    if (file) target.on('write', ({ end }) => { bytes = Math.max(bytes, end); });
     const conversion = await Conversion.init({
       input,
       output: new Output({ target, format: new Mp4OutputFormat({ fastStart: false }) }),
@@ -123,10 +136,18 @@ export async function renderFinishedMp4(match: VideoScore, roster: Roster, label
     } finally {
       signal.removeEventListener('abort', cancel);
     }
-    if (!target.buffer) throw new Error('encoding-failed');
+    signal.throwIfAborted();
     const lostSound = !kept('audio') && conversion.discardedTracks.some(({ track }) => track.type === 'audio');
-    return { blob: new Blob([target.buffer], { type: 'video/mp4' }), lostSound };
+    if (file) {
+      options.onFinalizing();
+      await file.close();
+      file = undefined;
+      return { saved: true as const, bytes, lostSound };
+    }
+    if (!(target instanceof BufferTarget) || !target.buffer) throw new Error('encoding-failed');
+    return { saved: false as const, blob: new Blob([target.buffer], { type: 'video/mp4' }), lostSound };
   } finally {
+    await file?.abort().catch(() => {});
     input.dispose();
   }
 }

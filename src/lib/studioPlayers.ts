@@ -29,6 +29,11 @@ function saveRecorder(name: string, flag: string) {
   } catch { /* Private windows can refuse storage; the names still work for this visit. */ }
 }
 
+export const examplePlayers = [
+  ['Inès Martin-Lefèvre', 'FR'], ['Lucía Fernández Ruiz', 'ES'],
+  ['Tiago Monteiro Silva', 'PT'], ['Alba Rossi', 'IT'],
+];
+
 export function setupPlayers(root: HTMLElement, language: string, changed: () => void) {
   const atlas = root.querySelector<HTMLImageElement>('#flag-atlas')!;
   const fields = [...root.querySelectorAll<HTMLFieldSetElement>('.team')];
@@ -99,7 +104,10 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
   suggest();
   let roster = read();
   function update() { roster = read(); changed(); }
-  const remember = () => saveRecorder(names[0].value.trim(), flags[0].value);
+  let demo = false;
+  const remember = () => {
+    if (!demo) saveRecorder(names[0].value.trim(), flags[0].value);
+  };
   names.forEach((field, i) => field.addEventListener('input', () => { if (i === 0) remember(); update(); }));
   flags.forEach((select, i) => select.addEventListener('change', () => {
     if (i === 0) remember();
@@ -111,12 +119,11 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
   return {
     atlas, controls: [...names, ...flags, ...orders.flat(), ...formats],
     get roster() { return roster; },
-    reset(match: VideoScore) {
-      names.forEach(input => { input.value = ''; });
-      flags.forEach(select => { select.value = ''; });
+    reset(match: VideoScore, isDemo: boolean) {
+      demo = isDemo;
       const recorder = loadRecorder();
-      names[0].value = recorder.name;
-      flags[0].value = recorder.flag;
+      names.forEach((input, i) => { input.value = demo ? examplePlayers[i][0] : i === 0 ? recorder.name : ''; });
+      flags.forEach((select, i) => { select.value = demo ? examplePlayers[i][1] : i === 0 ? recorder.flag : ''; });
       flags.forEach(showFlag);
       suggest();
       const count = (match.points.at(-1)?.scoreAfter ?? match.initial).sets.length;

@@ -5,7 +5,7 @@ import { gzipSync } from 'node:zlib';
 import { nextServer, pointLabel, parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
 import { readScoreLink } from '../src/lib/videoScoreLink.ts';
 import { boardPalette, contrast, defaultBoardStyle, inkOn } from '../src/lib/boardColors.ts';
-import { boardPlace, edgeMargins, encodingFor, formatFor, needsFraming, videoFormats } from '../src/lib/videoFormats.ts';
+import { boardPlace, edgeMargins, encodingFor, exportMode, formatFor, needsFraming, outputFrame, videoFormats } from '../src/lib/videoFormats.ts';
 
 const fixture = readFileSync(new URL('../examples/video_score_v1.json', import.meta.url), 'utf8');
 test('render the shared Android export using its recorded duration and score order', () => {
@@ -91,6 +91,31 @@ test('the scoreboard stays top left in the visible area, at the chosen distance 
   assert.deepEqual(['small', 'medium', 'large'].map(margin => boardPlace('landscape', margin).x), [12, 24, 48]);
   assert.deepEqual(boardPlace('landscape'), { x: 24, y: 24, width: 480 });
   assert.deepEqual(boardPlace('vertical', 'small'), boardPlace('vertical', 'large'));
+});
+
+test('finished videos require a stream above ten minutes and a trim above two hours', () => {
+  for (const disk of [true, false]) {
+    assert.equal(exportMode(600_000, disk), 'download');
+    assert.equal(exportMode(600_001, disk), disk ? 'disk' : 'trim');
+    assert.equal(exportMode(7_200_000, disk), disk ? 'disk' : 'trim');
+    assert.equal(exportMode(7_200_001, disk), 'trim');
+  }
+});
+
+test('HD output scales the margins and scoreboard without changing the relative framing', () => {
+  for (const format of Object.keys(videoFormats)) {
+    for (const margin of Object.keys(edgeMargins)) {
+      const full = outputFrame(format, margin, 1080);
+      const hd = outputFrame(format, margin, 720);
+      assert.equal(hd.width * 3, full.width * 2);
+      assert.equal(hd.height * 3, full.height * 2);
+      assert.deepEqual(full.board, boardPlace(format, margin));
+      for (const key of ['x', 'y', 'width']) assert.ok(Math.abs(hd.board[key] - full.board[key] * 2 / 3) <= 0.5);
+    }
+  }
+  assert.deepEqual(encodingFor(30, 720), { frameRate: undefined, bitrate: 4_000_000 });
+  assert.deepEqual(encodingFor(60, 720), { frameRate: undefined, bitrate: 6_000_000 });
+  assert.deepEqual(encodingFor(120, 720), { frameRate: 60, bitrate: 6_000_000 });
 });
 
 test('scoreboard text stays readable on any pair of colors', () => {
