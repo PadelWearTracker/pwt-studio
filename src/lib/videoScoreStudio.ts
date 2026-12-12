@@ -6,6 +6,7 @@ import {
 import { readScoreLink } from './videoScoreLink';
 import { drawBoard, type Roster } from './videoScoreBoard';
 import { setupPlayers } from './studioPlayers';
+import { defaultNameFormat, overlayName } from './playerNames';
 import { flagCodes } from './flags';
 import {
   boardPlace, formatFor, maxFinishedMs, maxShortMs, needsFraming, videoFormats, type EdgeMargin, type Framing, type VideoFormat,
@@ -63,15 +64,16 @@ export function initStudio() {
   const boardLabels = { points: labels.shortPoints!, star: labels.star!, golden: labels.golden! };
   const players = setupPlayers(root, language, () => { resetExport(); refresh(); });
   function drawExample() {
+    const player = (name: string, country: string) => ({ name: overlayName(name, defaultNameFormat), flag: flagCodes.indexOf(country) });
     const exampleRoster: Roster = {
       atlas: players.atlas, orders: [{ set: 2, firstTeam: 'B', firstA: 2 }],
       teams: [
-        { label: 'A', players: [{ name: 'Inès Martin-Lefèvre', flag: flagCodes.indexOf('FR') }, { name: 'Lucía Fernández Ruiz', flag: flagCodes.indexOf('ES') }] },
-        { label: 'B', players: [{ name: 'Tiago Monteiro Silva', flag: flagCodes.indexOf('PT') }, { name: 'Alba Rossi', flag: flagCodes.indexOf('IT') }] },
+        { label: 'A', players: [player('Inès Martin-Lefèvre', 'FR'), player('Lucía Fernández Ruiz', 'ES')] },
+        { label: 'B', players: [player('Tiago Monteiro Silva', 'PT'), player('Alba Rossi', 'IT')] },
       ],
     };
     drawBoard(example.querySelector('canvas')!, {
-      sets: [[6, 4], [3, 2]], points: [4, 3], tieBreak: false, decidingPoint: false, pointKind: 'AD1',
+      sets: [[6, 4], [3, 2]], points: [2, 3], tieBreak: false, decidingPoint: false,
     }, exampleRoster, boardLabels);
   }
   drawExample();

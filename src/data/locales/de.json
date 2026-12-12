@@ -1,4 +1,9 @@
 {
+  "studio.nameFormat": "Namen im Spielstand",
+  "studio.nameFormat.given": "Vorname abgekürzt",
+  "studio.nameFormat.family": "Nachname abgekürzt",
+  "studio.nameFormat.full": "Vollständiger Name",
+  "studio.youtubePreview": "YouTube-Vorschau",
   "pages.studio.label": "Spielstand für Videos",
   "pages.studio.title": "Spielstand für ein Video erstellen",
   "pages.studio.description": "Blenden Sie den auf der Uhr erfassten Spielstand in Ihr Padel-Video ein oder erstellen Sie eine Einblendung für Ihren Videoeditor.",

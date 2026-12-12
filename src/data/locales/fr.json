@@ -1,4 +1,9 @@
 {
+  "studio.nameFormat": "Noms sur le bandeau",
+  "studio.nameFormat.given": "Prénom abrégé",
+  "studio.nameFormat.family": "Nom abrégé",
+  "studio.nameFormat.full": "Nom complet",
+  "studio.youtubePreview": "Aperçu YouTube",
   "pages.studio.label": "Bandeau vidéo",
   "pages.studio.title": "Créer un bandeau de score",
   "pages.studio.description": "Ajoutez le score enregistré sur votre montre à votre vidéo de padel, ou créez un bandeau à superposer dans votre éditeur vidéo.",

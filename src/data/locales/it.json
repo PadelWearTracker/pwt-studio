@@ -1,4 +1,9 @@
 {
+  "studio.nameFormat": "Nomi sul tabellone",
+  "studio.nameFormat.given": "Iniziale del nome",
+  "studio.nameFormat.family": "Iniziale del cognome",
+  "studio.nameFormat.full": "Nome completo",
+  "studio.youtubePreview": "Anteprima YouTube",
   "pages.studio.label": "Tabellone per video",
   "pages.studio.title": "Creare un tabellone per il video",
   "pages.studio.description": "Aggiungere il punteggio registrato sull’orologio al proprio video di padel o creare un tabellone da sovrapporre nel proprio editor video.",

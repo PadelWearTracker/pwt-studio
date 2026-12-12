@@ -89,7 +89,7 @@ test('the scoreboard stays top left in the visible area, at the chosen distance 
     }
   }
   assert.deepEqual(['small', 'medium', 'large'].map(margin => boardPlace('landscape', margin).x), [12, 24, 48]);
-  assert.deepEqual(boardPlace('landscape'), { x: 24, y: 24, width: 720 });
+  assert.deepEqual(boardPlace('landscape'), { x: 24, y: 24, width: 480 });
   assert.deepEqual(boardPlace('vertical', 'small'), boardPlace('vertical', 'large'));
 });
 

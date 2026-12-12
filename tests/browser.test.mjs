@@ -56,9 +56,53 @@ test('all six language links, the example file and licensing notices work under 
   }
   const notice = await (await page.request.get(home + 'notices.txt')).text();
   assert.match(notice, /Copyright \(c\) 2026 David \(PadelWearTracker\)/);
-  assert.match(notice, /mediabunny-1\.66\.5\.tgz/);
+  assert.match(notice, /mediabunny-1\.66\.7\.tgz/);
   const licenses = await (await page.request.get(home + 'third-party-licenses.txt')).text();
   assert.match(licenses, /Mozilla Public License Version 2\.0/);
+});
+
+test('name formats appear after a successful import and reach the export', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const draw = CanvasRenderingContext2D.prototype.fillText;
+    window.drawnNames = [];
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      window.drawnNames.push([this.canvas.width, text]);
+      return draw.call(this, text, ...args);
+    };
+  });
+  await page.goto(home + 'fr/studio/');
+  const format = value => page.locator(`input[name="name-format"][value="${value}"]`);
+  const drew = (width, name) => page.waitForFunction(([w, n]) => window.drawnNames.some(([pw, pn]) => pw === w && pn === n), [width, name]);
+  await drew(600, 'L. Fernández Ruiz');
+  const example = page.locator('#score-example');
+  const choices = page.locator('#name-format');
+  assert.equal(await example.isVisible(), true);
+  assert.equal(await choices.isVisible(), false);
+  await page.locator('#try-demo').click();
+  await choices.waitFor();
+  assert.equal(await example.isVisible(), false);
+  assert.equal(await format('given').isChecked(), true);
+  const player = page.locator('.player-name').first();
+  await player.fill('Émilie de Souza');
+  await format('family').check();
+  await drew(600, 'Émilie D.');
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor();
+  await drew(1200, 'Émilie D.');
+  await format('full').check();
+  await drew(600, 'Émilie de Souza');
+  assert.equal(await page.locator('#download').isVisible(), false);
+  assert.equal(await player.inputValue(), 'Émilie de Souza');
+  await page.locator('#score-file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
+  await page.locator('#file-status').filter({ hasText: /\S/ }).waitFor();
+  assert.equal(await example.isVisible(), true);
+  assert.equal(await choices.isVisible(), false);
+  await page.locator('#score-file').setInputFiles(fixture);
+  await format('given').check();
+  await drew(600, 'É. de Souza');
+  assert.equal(await player.inputValue(), 'Émilie de Souza');
 });
 
 test('the preview draws score changes, and the download starts at the selected point', async t => {
@@ -100,6 +144,37 @@ test('the preview draws score changes, and the download starts at the selected p
     assert.equal(await video.getDisplayWidth(), 1200);
     assert.equal(await video.getDisplayHeight(), 360);
     assert.equal(await input.computeDuration(), 25);
+  } finally { input.dispose(); }
+});
+
+test('scoreboard frames cover each rally exactly, even when a long rally precedes shorter ones', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  const match = JSON.parse(await readFile(fixture, 'utf8'));
+  match.durationMs = 5_478_000;
+  const times = [69_000, 98_000, 140_000];
+  match.points.forEach((point, i) => { point.atMs = times[i]; });
+  await page.locator('#score-file').setInputFiles({
+    name: 'rallies.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(match)),
+  });
+  await page.locator('#generate').click();
+  const saved = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const bytes = await readFile(await (await saved).path());
+  const input = new Input({ formats: [MP4], source: new BufferSource(bytes) });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    const scale = await video.getTimeResolution();
+    assert.equal(await input.computeDuration(), 5478);
+    // Some readers reconstruct durations from presentation times, masking a broken MP4
+    // decode timeline. Check the actual time-to-sample table of this single-track overlay.
+    const stts = bytes.indexOf('stts');
+    assert.ok(stts > 0);
+    const runs = Array.from({ length: bytes.readUInt32BE(stts + 8) }, (_, i) => [
+      bytes.readUInt32BE(stts + 12 + 8 * i), bytes.readUInt32BE(stts + 16 + 8 * i) / scale,
+    ]);
+    assert.deepEqual(runs, [[1, 69], [1, 29], [1, 42], [1, 5338]]);
   } finally { input.dispose(); }
 });
 
@@ -173,9 +248,10 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   assert.equal(await left(), 12);
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
-  const [outside, inside] = await framePixels(page, [[6, 120], [18, 120]]);
+  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 120], [18, 120], [496, 120]]);
   near(outside, [0, 0, 0]);
   near(inside, [8, 56, 33]);
+  near(rightOfBoard, [0, 0, 0]);
 
   await page.locator('input[value="vertical"]').check();
   assert.equal(await page.locator('#edge-distance').isVisible(), false);

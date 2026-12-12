@@ -17,7 +17,7 @@ export type EdgeMargin = keyof typeof edgeMargins;
 /** Where the scoreboard sits. In a vertical video it stays against the area the apps leave visible. */
 export function boardPlace(format: VideoFormat, margin: EdgeMargin = 'medium') {
   if (format === 'vertical') return { x: 65, y: 270, width: 600 };
-  return { x: edgeMargins[margin], y: edgeMargins[margin], width: 720 };
+  return { x: edgeMargins[margin], y: edgeMargins[margin], width: 480 };
 }
 
 /** The finished video is built in memory, so keep it to a length a phone or laptop can hold. */

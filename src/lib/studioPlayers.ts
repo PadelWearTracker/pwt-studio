@@ -1,4 +1,5 @@
 import { flagCodes, flagColumns } from './flags';
+import { overlayName, type NameFormat } from './playerNames';
 import type { Roster } from './videoScoreBoard';
 import type { ServiceOrder, VideoScore } from './videoScore';
 
@@ -33,6 +34,8 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
   const fields = [...root.querySelectorAll<HTMLFieldSetElement>('.team')];
   const names = [...root.querySelectorAll<HTMLInputElement>('.player-name')];
   const flags = [...root.querySelectorAll<HTMLSelectElement>('.player-flag')];
+  const formats = [...root.querySelectorAll<HTMLInputElement>('input[name="name-format"]')];
+  const displayName = (name: string) => overlayName(name, formats.find(option => option.checked)!.value as NameFormat);
   const setFields = [...root.querySelectorAll<HTMLFieldSetElement>('.service-set')];
   const orders = setFields.map(set => [...set.querySelectorAll('select')]);
   const regions = new Intl.DisplayNames([language], { type: 'region' });
@@ -68,7 +71,8 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
       label: field.dataset.teamLabel!,
       players: [0, 1].map(slot => {
         const i = team * 2 + slot;
-        return { name: names[i].value.trim() || names[i].placeholder, flag: flagCodes.indexOf(flags[i].value) };
+        const name = names[i].value.trim();
+        return { name: name || names[i].placeholder, boardName: name ? displayName(name) : undefined, flag: flagCodes.indexOf(flags[i].value) };
       }),
     }));
     const service: ServiceOrder[] = [];
@@ -102,9 +106,10 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
     showFlag(select); suggest(); update();
   }));
   orders.flat().forEach(select => select.addEventListener('change', update));
+  formats.forEach(option => option.addEventListener('change', update));
 
   return {
-    atlas, controls: [...names, ...flags, ...orders.flat()],
+    atlas, controls: [...names, ...flags, ...orders.flat(), ...formats],
     get roster() { return roster; },
     reset(match: VideoScore) {
       names.forEach(input => { input.value = ''; });

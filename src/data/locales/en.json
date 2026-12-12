@@ -1,4 +1,9 @@
 {
+  "studio.nameFormat": "Names on the scoreboard",
+  "studio.nameFormat.given": "First name initial",
+  "studio.nameFormat.family": "Surname initial",
+  "studio.nameFormat.full": "Full name",
+  "studio.youtubePreview": "YouTube preview",
   "pages.studio.label": "Video scoreboard",
   "pages.studio.title": "Create a video scoreboard",
   "pages.studio.description": "Put the score recorded on your watch on your padel video, or create a scoreboard overlay for your video editor.",

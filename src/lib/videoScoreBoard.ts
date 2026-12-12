@@ -29,7 +29,7 @@ function fitName(ctx: CanvasRenderingContext2D, name: string, width: number) {
 
 export interface BoardLabels { points: string; star: string; golden: string }
 export interface Roster {
-  teams: { label: string; players: { name: string; flag: number }[] }[];
+  teams: { label: string; players: { name: string; flag: number; boardName?: string }[] }[];
   atlas: HTMLImageElement;
   orders: ServiceOrder[];
 }
@@ -89,7 +89,7 @@ export function drawBoard(
   const ballX = setsLeft - 16;
   roster.teams.forEach((team, row) => {
     const centerY = firstRowY + row * rowHeight;
-    team.players.forEach(({ name, flag }, player) => {
+    team.players.forEach(({ name, flag, boardName }, player) => {
       const y = centerY + (player === 0 ? -1 : 1) * rowHeight / 4;
       if (flag >= 0 && roster.atlas.complete && roster.atlas.naturalWidth) {
         ctx.save();
@@ -103,7 +103,7 @@ export function drawBoard(
         ctx.restore();
       }
       ctx.font = '600 27px Arial, sans-serif';
-      ctx.fillText(fitName(ctx, name, ballX - nameX - 15), nameX, y);
+      ctx.fillText(fitName(ctx, boardName ?? name, ballX - nameX - 15), nameX, y);
       if (server?.team === row && server.player === player) ball(ctx, ballX, y, ink);
     });
     if (server?.team === row && server.player === undefined) {

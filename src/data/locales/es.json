@@ -1,4 +1,9 @@
 {
+  "studio.nameFormat": "Nombres en el marcador",
+  "studio.nameFormat.given": "Inicial del nombre",
+  "studio.nameFormat.family": "Inicial del apellido",
+  "studio.nameFormat.full": "Nombre completo",
+  "studio.youtubePreview": "Vista previa de YouTube",
   "pages.studio.label": "Marcador para vídeo",
   "pages.studio.title": "Crear un marcador para vídeo",
   "pages.studio.description": "Añada el marcador de su reloj a su vídeo de pádel o cree un marcador para superponerlo en su editor de vídeo.",
