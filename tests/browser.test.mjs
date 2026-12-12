@@ -56,7 +56,7 @@ test('all six language links, the example file and licensing notices work under 
   }
   const notice = await (await page.request.get(home + 'notices.txt')).text();
   assert.match(notice, /Copyright \(c\) 2026 David \(PadelWearTracker\)/);
-  assert.match(notice, /mediabunny-1\.66\.5\.tgz/);
+  assert.match(notice, /mediabunny-1\.66\.7\.tgz/);
   const licenses = await (await page.request.get(home + 'third-party-licenses.txt')).text();
   assert.match(licenses, /Mozilla Public License Version 2\.0/);
 });
@@ -144,6 +144,37 @@ test('the preview draws score changes, and the download starts at the selected p
     assert.equal(await video.getDisplayWidth(), 1200);
     assert.equal(await video.getDisplayHeight(), 360);
     assert.equal(await input.computeDuration(), 25);
+  } finally { input.dispose(); }
+});
+
+test('scoreboard frames cover each rally exactly, even when a long rally precedes shorter ones', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  const match = JSON.parse(await readFile(fixture, 'utf8'));
+  match.durationMs = 5_478_000;
+  const times = [69_000, 98_000, 140_000];
+  match.points.forEach((point, i) => { point.atMs = times[i]; });
+  await page.locator('#score-file').setInputFiles({
+    name: 'rallies.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(match)),
+  });
+  await page.locator('#generate').click();
+  const saved = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const bytes = await readFile(await (await saved).path());
+  const input = new Input({ formats: [MP4], source: new BufferSource(bytes) });
+  try {
+    const video = await input.getPrimaryVideoTrack();
+    const scale = await video.getTimeResolution();
+    assert.equal(await input.computeDuration(), 5478);
+    // Some readers reconstruct durations from presentation times, masking a broken MP4
+    // decode timeline. Check the actual time-to-sample table of this single-track overlay.
+    const stts = bytes.indexOf('stts');
+    assert.ok(stts > 0);
+    const runs = Array.from({ length: bytes.readUInt32BE(stts + 8) }, (_, i) => [
+      bytes.readUInt32BE(stts + 12 + 8 * i), bytes.readUInt32BE(stts + 16 + 8 * i) / scale,
+    ]);
+    assert.deepEqual(runs, [[1, 69], [1, 29], [1, 42], [1, 5338]]);
   } finally { input.dispose(); }
 });
 

@@ -56,4 +56,4 @@ During private development, run the checks locally. Once the repository is publi
 
 ## License and credits
 
-PWT Studio's original software is distributed under the MIT license. The name and logo have separate usage terms. Mediabunny 1.66.5 supplies the MP4 implementation under MPL 2.0. Redistribute the static build with its `notices.txt` and `third-party-licenses.txt` files. [MIT license](LICENSE) · [Brand terms](BRAND.md) · [Third-party notices and source](THIRD_PARTY_NOTICES.md)
+PWT Studio's original software is distributed under the MIT license. The name and logo have separate usage terms. Mediabunny 1.66.7 supplies the MP4 implementation under MPL 2.0. Redistribute the static build with its `notices.txt` and `third-party-licenses.txt` files. [MIT license](LICENSE) · [Brand terms](BRAND.md) · [Third-party notices and source](THIRD_PARTY_NOTICES.md)
