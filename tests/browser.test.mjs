@@ -540,7 +540,9 @@ test('the start actions, magnifier and editor fit all six languages at phone wid
     assert.ok(bounds.y + bounds.height <= 780, language);
     await page.locator('#welcome [data-zoom]').click();
     assert.ok(await page.locator('#magnifier').isVisible());
-    await page.keyboard.press('Escape');
+    assert.equal(await page.locator('form').count(), 0);
+    await page.locator('#close-magnifier').click();
+    assert.ok(await page.locator('#magnifier').isHidden());
     await demo.click();
     await page.locator('#workspace').waitFor();
     assert.ok(await page.locator('.player-flag').first().inputValue());

@@ -134,6 +134,7 @@ export function initStudio() {
 
   for (const tab of tabs) tab.addEventListener('click', () => stage(tab.id.slice(4)));
   for (const button of links) button.addEventListener('click', () => stage(button.dataset.next!, true));
+  $('close-magnifier').addEventListener('click', () => magnifier.close());
   for (const button of root.querySelectorAll('[data-zoom]')) {
     button.addEventListener('click', () => {
       const source = match ? canvas : example.querySelector('canvas')!;

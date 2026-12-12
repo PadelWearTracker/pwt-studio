@@ -320,7 +320,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
     </div>
   </div>
   <dialog id="magnifier" aria-label={message(language, 'studio.zoom')}>
-    <form method="dialog"><button class="text-link" aria-label={message(language, 'studio.close')}>×</button></form>
+    <button type="button" class="text-link" id="close-magnifier" aria-label={message(language, 'studio.close')}>×</button>
     <canvas width="600" height="180"></canvas>
   </dialog>
 </section>
@@ -490,8 +490,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   #percent { display: block; font-variant-numeric: tabular-nums; font-size: .95rem; margin-top: .5rem; }
   #magnifier { margin: auto; width: min(95vw, 44rem); border: none; padding: 0 1rem 1.5rem; border-radius: 1rem; }
   #magnifier::backdrop { background: #031e17b8; }
-  #magnifier form { text-align: right; }
-  #magnifier button { font-size: 1.6rem; width: 44px; text-decoration: none; }
+  #magnifier button { display: block; margin-left: auto; font-size: 1.6rem; width: 44px; text-decoration: none; }
   @media (max-width: 55rem) {
     .studio { padding-top: 1.4rem; width: min(100% - 2.5rem, 40rem); }
     .intro, .outputs, .editor { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; }
