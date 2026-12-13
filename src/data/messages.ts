@@ -13,6 +13,10 @@ export const languageNames: Record<Language, string> = {
   en: 'English', fr: 'Français', de: 'Deutsch', es: 'Español', it: 'Italiano', 'pt-PT': 'Português',
 };
 
-export function message(language: Language, key: Key): string {
-  return catalogs[language][key];
+export function message(language: Language, key: Key, ...values: string[]): string {
+  return catalogs[language][key].replace(/\{(\d+)\}/g, (_, index) => {
+    const value = values[Number(index)];
+    if (value === undefined) throw new Error(`Missing argument ${index} in ${language} message ${key}`);
+    return value;
+  });
 }

@@ -1,8 +1,25 @@
 type Pair = [number, number];
-export type Board = { sets: Pair[]; points: Pair | null; tieBreak: boolean; decidingPoint: boolean };
+export type Board = {
+  sets: Pair[]; points: Pair | null; tieBreak: boolean; decidingPoint: boolean;
+  pointKind?: 'AD1' | 'AD2' | 'SP' | 'GP';
+};
 type Point = { id: string; atMs: number; winner: 'A' | 'B'; scoreAfter: Board };
 type RuleChange = { atMs: number; afterPoints: number; pointRule: string };
-export type VideoScore = { initial: Board; points: Point[]; durationMs: number | null; ruleChanges: RuleChange[] };
+export type ServiceOrder = { set: number; firstTeam: 'A' | 'B'; firstA?: 1 | 2; firstB?: 1 | 2 };
+export type VideoScore = { initial: Board; points: Point[]; durationMs: number | null; ruleChanges: RuleChange[]; serviceOrders: ServiceOrder[] };
+
+/** The next rally: each game advances the four-player order. In a tie-break the first turn is one point, then two. */
+export function nextServer(board: Board, orders: ServiceOrder[]) {
+  const order = orders.find(entry => entry.set === board.sets.length);
+  if (!board.points || !order) return;
+  const [a, b] = board.sets.at(-1)!;
+  const played = board.tieBreak ? board.points[0] + board.points[1] : 0;
+  const turn = (a + b + Math.ceil(played / 2)) % 4;
+  const first = order.firstTeam === 'A' ? 0 : 1;
+  const team = turn % 2 === 0 ? first : 1 - first;
+  const opener = team === 0 ? order.firstA : order.firstB;
+  return { team, player: opener === undefined ? undefined : turn < 2 ? opener - 1 : 2 - opener };
+}
 
 const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 const natural = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
@@ -43,7 +60,39 @@ export function parseVideoScore(text: string): VideoScore {
         typeof r.pointRule !== 'string' || !rules.includes(r.pointRule)) return invalid();
     ruleChanges.push({atMs: r.atMs, afterPoints: r.afterPoints, pointRule: r.pointRule});
   }
-  return { initial: v.initial, points, durationMs: v.durationMs, ruleChanges };
+  // Count on the complete effective timeline, before a video trim or seek can skip a deuce.
+  const changes = new Map(ruleChanges.map(change => [change.afterPoints, change.pointRule]));
+  let rule = v.pointRule;
+  let advantages: number | undefined;
+  function annotate(state: Board, count: number): Board {
+    const { sets, points, tieBreak, decidingPoint } = state;
+    const result: Board = { sets, points, tieBreak, decidingPoint };
+    rule = changes.get(count) ?? rule;
+    if (!points || tieBreak) return result;
+    if (points[0] === 0 && points[1] === 0) advantages = 0;
+    if (decidingPoint) {
+      if (rule === 'STAR_POINT') result.pointKind = 'SP';
+      if (rule === 'GOLDEN_POINT') result.pointKind = 'GP';
+    } else if (rule === 'STAR_POINT' && points.includes(4) && advantages !== undefined) {
+      advantages++;
+      if (advantages <= 2) result.pointKind = advantages === 1 ? 'AD1' : 'AD2';
+    }
+    return result;
+  }
+  const initial = annotate(v.initial, 0);
+  points.forEach((point, index) => { point.scoreAfter = annotate(point.scoreAfter, index + 1); });
+  const serviceOrders: ServiceOrder[] = [];
+  if (v.serviceOrders !== undefined) {
+    if (!Array.isArray(v.serviceOrders) || v.serviceOrders.length > 3) return invalid();
+    for (const order of v.serviceOrders) {
+      if (!object(order) || !natural(order.set) || order.set < 1 || order.set > 3 ||
+          serviceOrders.some(entry => entry.set === order.set) || (order.firstTeam !== 'A' && order.firstTeam !== 'B') ||
+          (order.firstA !== undefined && order.firstA !== 1 && order.firstA !== 2) ||
+          (order.firstB !== undefined && order.firstB !== 1 && order.firstB !== 2)) return invalid();
+      serviceOrders.push({ set: order.set, firstTeam: order.firstTeam, firstA: order.firstA, firstB: order.firstB });
+    }
+  }
+  return { initial, points, durationMs: v.durationMs, ruleChanges, serviceOrders };
 }
 
 // Seconds of extra display are a rendering choice, never reported as recorded match duration.
@@ -55,6 +104,7 @@ export function clipEndMs(match: VideoScore) {
 export function pointLabel(board: Board, row: number): string {
   const value = board.points?.[row];
   if (value === undefined) return '–';
+  if (value === 4 && !board.tieBreak && (board.pointKind === 'AD1' || board.pointKind === 'AD2')) return board.pointKind;
   return board.tieBreak ? String(value) : ['0', '15', '30', '40', 'AD'][value];
 }
 
@@ -77,6 +127,25 @@ export function durationText(ms: number) {
 export function scoreAt(match: VideoScore, index: number) {
   const point = match.points[index - 1];
   return { atMs: point?.atMs ?? 0, state: point?.scoreAfter ?? match.initial, point };
+}
+
+export function scoreIndexAtTime(match: VideoScore, atMs: number) {
+  let low = 0, high = match.points.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (match.points[middle].atMs <= atMs) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+export type ClipRange = { startMs: number; endMs: number };
+
+/** Jump between distinct score changes on a time-based playhead. */
+export function adjacentPointTime(match: VideoScore, atMs: number, direction: -1 | 1) {
+  if (direction === 1) return match.points[scoreIndexAtTime(match, atMs)]?.atMs;
+  if (atMs <= 0) return undefined;
+  return scoreAt(match, scoreIndexAtTime(match, atMs - 1)).atMs;
 }
 
 /** Games per set in recorded order, recorder's team first, e.g. "6-3 6-2". */

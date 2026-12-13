@@ -1,6 +1,32 @@
 # PWT Studio
 
-Turn a PadelWear Tracker score export into a video scoreboard. Open a score JSON in the browser, enter the team names and select the point at which the scoreboard should start. Studio creates a 600 × 180 H.264 MP4 that you can place over your padel footage in a video editor. Score files are processed on your device.
+**[Try PWT Studio online](https://padelweartracker.com/en/studio/)** · [Français](https://padelweartracker.com/fr/studio/) · [Español](https://padelweartracker.com/es/studio/) · [Português](https://padelweartracker.com/pt-pt/studio/) · [Italiano](https://padelweartracker.com/it/studio/) · [Deutsch](https://padelweartracker.com/de/studio/)
+
+Add a scoreboard to a padel video, or export a 1200 × 360 H.264 MP4 overlay for your video editor. Studio is free and open source. No account is required. Your score file and video stay on your device.
+
+Select **Try example** to explore a fictional match, or open a score export from PadelWear Tracker. Add player names and flags, choose colors and trim the timeline.
+
+## Export a video
+
+Choose **Finished video**, select a recording, and use the arrows to find a point. Pause the video at the end of the same rally and sync. Check playback, trim the selection to a highlight or keep the whole match. Sync separate recordings individually. Choose portrait or landscape at 720p or 1080p.
+
+- Up to 10 minutes, Studio creates a download that you can also share on supported devices.
+- For longer selections up to 2 hours, use a desktop browser with local file saving, such as Chrome or Edge. Choose a new MP4 destination when prompted. Keep the page open until saving finishes. The size estimate excludes audio and actual size varies with the recording.
+- **Scoreboard only** works for the full match without the finished-video duration limits.
+
+## Scoreboard
+
+Studio remembers the watch wearer's name and flag, the name format and the scoreboard colors locally. The fictional example leaves your saved player details alone.
+
+The scoreboard stacks partners in each team row. Under Star Point rules it shows AD1, AD2 and SP. A ball marks the next server, or the serving pair when only the team is known. The service order comes from the score file when available. For an older export, select the opening team and any known first servers for each set in Studio.
+
+![Studio showing a doubles point with four flags, the serving player and the second advantage](docs/studio-preview.png)
+
+## Get a score file
+
+On the Android phone or iPhone that recorded the match with its paired watch, open the finished match in **PadelWear Tracker**. In the match menu (⋮), choose **Export score for video**. On Android choose **Save**, or use the iPhone share sheet to save the JSON to Files. Open that file in Studio. The browser tool also offers a downloadable synthetic example. [Example score](examples/video_score_v1.json) · [Version 1 file format](docs/score-format.md)
+
+Visit [PadelWear Tracker](https://padelweartracker.com/en/) for the companion app. For a framed Playtomic or Pista avatar, try our other open-source tool, [PWT Photo Creator](https://github.com/PadelWearTracker/pwt-photo-creator).
 
 ## Run locally
 
@@ -11,7 +37,7 @@ npm ci
 npm run dev
 ```
 
-Open the local address printed by Astro and choose a language in the header. To try the tool without a match, select the [example score](examples/video_score_v1.json). MP4 export requires a browser with H.264 encoding through WebCodecs and a secure context such as localhost or HTTPS.
+Open the local address printed by Astro and choose a language in the header. MP4 export requires a browser with H.264 encoding through WebCodecs and a secure context such as localhost or HTTPS.
 
 ## Check and build
 
@@ -21,8 +47,31 @@ npm run build
 npm run preview
 ```
 
-The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`.
+The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`. For a GitHub project Pages build under `/pwt-studio/`, run the following commands with Google Chrome stable installed, or set `CHROME_PATH` to another Chrome executable. The browser tests serve a local preview, exercise the language links and verify the downloaded MP4 and unavailable-encoder flow.
+
+```sh
+npm run build:pages
+npm run test:browser
+```
+
+The flag list lives in `src/lib/flags.ts`. After changing it, run `npm run flags` (it uses the same Chrome) to redraw `src/assets/flags.webp` from the pinned flag-icons package.
+
+The standalone pages and the PadelWear website can use the same editor. Import
+`src/components/StudioEditor.astro` inside the host layout and pass its
+`language`. The optional `exampleHref` links to an example served by the host.
+The host build must resolve the locked Mediabunny dependency and include its
+license notices. Set the optional CSS property `--studio-court-image` on the host layout to customize the example background.
 
 ## Branches and releases
 
 Start feature branches from `develop` and open pull requests back to `develop`. Run the tests and build, then try importing the example and downloading the MP4 in a compatible browser. When a version is ready to release, merge `develop` into `main` through a pull request and tag the release commit on `main` as `vMAJOR.MINOR.PATCH`.
+
+## Checks and security
+
+**Checks and Pages** runs **Verify** on pull requests and pushes to `develop` and `main`. It does not publish the editor automatically. The official editor is hosted on [padelweartracker.com](https://padelweartracker.com/en/studio/).
+
+[Report security issues privately](https://github.com/PadelWearTracker/pwt-studio/security/advisories/new). For other bugs, use the example score or synthetic data rather than posting personal videos or match files.
+
+## License and credits
+
+PWT Studio's original software is distributed under the MIT license. The name and logo have separate usage terms. Mediabunny 1.66.7 supplies the MP4 implementation under MPL 2.0. Redistribute the static build with its `notices.txt` and `third-party-licenses.txt` files. [MIT license](LICENSE) · [Brand terms](BRAND.md) · [Third-party notices and source](THIRD_PARTY_NOTICES.md)
