@@ -1,6 +1,10 @@
 # PWT Studio
 
-Open a PadelWear Tracker score export in your browser. Add player names and flags, choose colors and trim the timeline. Studio produces either a 1200 × 360 H.264 MP4 scoreboard for a video editor or a finished video with the score drawn on it. Score files and videos stay on your device.
+**[Try PWT Studio online](https://padelweartracker.com/en/studio/)** · [Français](https://padelweartracker.com/fr/studio/) · [Español](https://padelweartracker.com/es/studio/) · [Português](https://padelweartracker.com/pt-pt/studio/) · [Italiano](https://padelweartracker.com/it/studio/) · [Deutsch](https://padelweartracker.com/de/studio/)
+
+Add a scoreboard to a padel video, or export a 1200 × 360 H.264 MP4 overlay for your video editor. Studio is free and open source. No account is required. Your score file and video stay on your device.
+
+Select **Try example** to explore a fictional match, or open a score export from PadelWear Tracker. Add player names and flags, choose colors and trim the timeline.
 
 ## Export a video
 
@@ -22,7 +26,7 @@ The scoreboard stacks partners in each team row. Under Star Point rules it shows
 
 On the Android phone or iPhone that recorded the match with its paired watch, open the finished match in **PadelWear Tracker**. In the match menu (⋮), choose **Export score for video**. On Android choose **Save**, or use the iPhone share sheet to save the JSON to Files. Open that file in Studio. The browser tool also offers a downloadable synthetic example. [Example score](examples/video_score_v1.json) · [Version 1 file format](docs/score-format.md)
 
-For information about the companion app, visit the [official PadelWear Tracker website](https://padelweartracker.com/en/).
+Visit [PadelWear Tracker](https://padelweartracker.com/en/) for the companion app. For a framed Playtomic or Pista avatar, try our other open-source tool, [PWT Photo Creator](https://github.com/PadelWearTracker/pwt-photo-creator).
 
 ## Run locally
 
@@ -62,9 +66,11 @@ license notices. Set the optional CSS property `--studio-court-image` on the hos
 
 Start feature branches from `develop` and open pull requests back to `develop`. Run the tests and build, then try importing the example and downloading the MP4 in a compatible browser. When a version is ready to release, merge `develop` into `main` through a pull request and tag the release commit on `main` as `vMAJOR.MINOR.PATCH`.
 
-## Checks and Pages
+## Checks and security
 
-During private development, run the checks locally. Once the repository is public, **Checks and Pages** runs for pull requests and pushes to `develop` and `main`. At public launch, protect both branches and require **Verify**, enable Dependabot alerts and security updates, and enable private vulnerability reporting. To publish the site, select **Settings → Pages → GitHub Actions**, then run **Checks and Pages** manually on `main` with **Publish GitHub Pages** selected.
+**Checks and Pages** runs **Verify** on pull requests and pushes to `develop` and `main`. It does not publish the editor automatically. The official editor is hosted on [padelweartracker.com](https://padelweartracker.com/en/studio/).
+
+[Report security issues privately](https://github.com/PadelWearTracker/pwt-studio/security/advisories/new). For other bugs, use the example score or synthetic data rather than posting personal videos or match files.
 
 ## License and credits
 
