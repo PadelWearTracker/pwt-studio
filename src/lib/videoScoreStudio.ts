@@ -542,8 +542,8 @@ export function initStudio() {
     updateExport();
     setStatus(status, labels.working!);
     progress.value = 0;
-    generate.hidden = asFinished;
-    cancel.hidden = progress.hidden = !asFinished;
+    generate.hidden = true;
+    cancel.hidden = progress.hidden = false;
     // A phone that locks its screen suspends the page, and the export with it.
     let wakeLock: Promise<WakeLockSentinel | undefined> | undefined;
     const percent = $('percent');
@@ -551,39 +551,40 @@ export function initStudio() {
     try {
       // Open the picker before any await that could lose the click's transient activation.
       const destination = saveToDisk ? await pickDestination(savePicker!, labels.finishedFile!, clip!) : undefined;
-      if (asFinished) {
-        window.addEventListener('beforeunload', warn);
-        wakeLock = navigator.wakeLock?.request('screen').catch(() => undefined);
-        percent.textContent = '0%';
-        status.scrollIntoView({ block: 'nearest', behavior: 'instant' });
-      }
+      window.addEventListener('beforeunload', warn);
+      wakeLock = navigator.wakeLock?.request('screen').catch(() => undefined);
+      percent.textContent = '0%';
+      status.scrollIntoView({ block: 'nearest', behavior: 'instant' });
       work.signal.throwIfAborted();
       const started = performance.now();
       let lastDisplay = 0;
       const roster = players.roster;
       if (roster.teams.some(team => team.players.some(player => player.flag >= 0))) await roster.atlas.decode();
+      const common = {
+        signal: work.signal, style: boardStyle(),
+        onProgress: (value: number) => {
+          const now = performance.now();
+          if (now - lastDisplay < 250) return;
+          lastDisplay = now;
+          progress.value = value;
+          const spent = now - started;
+          const remaining = value > 0.01 && spent > 3000 && value < 1
+            ? ' · ' + labels.remaining + ' ' + elapsed(spent * (1 - value) / value) : '';
+          percent.textContent = Math.min(99, Math.floor(value * 100)) + '%' + remaining;
+        },
+      };
       const result = asFinished
         ? await renderFinishedMp4(match, roster, boardLabels, {
-            clip: clip!, range: { ...videoTrim }, offsetMs: offsetMs!, signal: work.signal,
+            ...common, clip: clip!, range: { ...videoTrim }, offsetMs: offsetMs!,
             format: chosen(formats).value as VideoFormat, framing: chosen(framings).value as Framing,
-            margin: chosen(margins).value as EdgeMargin, style: boardStyle(),
+            margin: chosen(margins).value as EdgeMargin,
             resolution: quality(), destination,
-            onProgress: value => {
-              const now = performance.now();
-              if (now - lastDisplay < 250) return;
-              lastDisplay = now;
-              progress.value = value;
-              const spent = now - started;
-              const remaining = value > 0.01 && spent > 3000 && value < 1
-                ? ' · ' + labels.remaining + ' ' + elapsed(spent * (1 - value) / value) : '';
-              percent.textContent = Math.min(99, Math.floor(value * 100)) + '%' + remaining;
-            },
             onFinalizing: () => {
               cancel.hidden = true;
               setStatus(status, labels.finalizing!);
             },
           })
-        : { saved: false as const, blob: await renderScoreMp4(match, roster, selected, boardLabels, boardStyle()), lostSound: false };
+        : { saved: false as const, blob: await renderScoreMp4(match, roster, boardLabels, { ...common, range: selected }), lostSound: false };
       const { lostSound } = result;
       if (result.saved) {
         setStatus(status, [labels.saved, destination!.name, timecode(selected.endMs - selected.startMs),

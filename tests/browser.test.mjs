@@ -3,7 +3,9 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { preview } from 'astro';
-import { BufferSource, Input, MP4 } from 'mediabunny';
+import {
+  BufferSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output,
+} from 'mediabunny';
 import { chromium } from 'playwright-core';
 
 // Serve the Pages artifact under its real subdirectory. A root-only link would fail here.
@@ -21,21 +23,21 @@ after(async () => {
   try { await browser?.close(); } finally { await server?.stop(); }
 });
 
-/** Colors at the given positions, one second into the video offered for download. */
-const framePixels = (page, positions) => page.locator('#download').evaluate(async (link, positions) => {
+/** Colors at the given positions in the video offered for download. */
+const framePixels = (page, positions, time = 1) => page.locator('#download').evaluate(async (link, { positions, time }) => {
   const video = document.createElement('video');
   video.muted = true;
   video.src = link.href;
   // Seeking guarantees a painted frame; right after loading, the canvas can still receive black.
   await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = reject; });
-  await new Promise(resolve => { video.onseeked = resolve; video.currentTime = 1; });
+  await new Promise(resolve => { video.onseeked = resolve; video.currentTime = time; });
   const canvas = document.createElement('canvas');
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(video, 0, 0);
   return positions.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
-}, positions);
+}, { positions, time });
 /** Video encoding shifts colors slightly. */
 const near = (actual, expected) => assert.ok(actual.every((value, i) => Math.abs(value - expected[i]) <= 12), `${actual} is not close to ${expected}`);
 
@@ -151,17 +153,24 @@ test('the preview draws score changes, and the download starts at the selected p
   } finally { input.dispose(); }
 });
 
-test('scoreboard frames cover each rally exactly, even when a long rally precedes shorter ones', async t => {
+test('a late trim keeps a steady frame rate and each rally on the match clock through the final score', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.goto(home + 'fr/studio/');
   const match = JSON.parse(await readFile(fixture, 'utf8'));
   match.durationMs = 5_478_000;
-  const times = [69_000, 98_000, 140_000];
-  match.points.forEach((point, i) => { point.atMs = times[i]; });
+  const start = match.durationMs - 21_000;
+  // A short tail of a long recording, with fractional frame boundaries and a very brief final hold.
+  const times = [12_001, 15_802, 20_999];
+  match.points.forEach((point, i) => { point.atMs = start + times[i]; });
+  match.points.at(-1).scoreAfter = { ...match.initial, sets: [[6, 3], [4, 6], [7, 5]], points: null };
   await page.locator('#score-file').setInputFiles({
     name: 'rallies.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(match)),
   });
+  await page.locator('#trim-start').evaluate((input, start) => {
+    input.value = String(start);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, start);
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const saved = page.waitForEvent('download');
@@ -171,7 +180,12 @@ test('scoreboard frames cover each rally exactly, even when a long rally precede
   try {
     const video = await input.getPrimaryVideoTrack();
     const scale = await video.getTimeResolution();
-    assert.equal(await input.computeDuration(), 5478);
+    assert.equal(await input.computeDuration(), 21);
+    const packets = new EncodedPacketSink(video);
+    for (const frame of [361, 475, 629]) {
+      const key = await packets.getKeyPacket((frame + 0.5) / 30);
+      assert.equal(key.timestamp, frame / 30);
+    }
     // Some readers reconstruct durations from presentation times, masking a broken MP4
     // decode timeline. Check the actual time-to-sample table of this single-track overlay.
     const stts = bytes.indexOf('stts');
@@ -179,7 +193,12 @@ test('scoreboard frames cover each rally exactly, even when a long rally precede
     const runs = Array.from({ length: bytes.readUInt32BE(stts + 8) }, (_, i) => [
       bytes.readUInt32BE(stts + 12 + 8 * i), bytes.readUInt32BE(stts + 16 + 8 * i) / scale,
     ]);
-    assert.deepEqual(runs, [[1, 69], [1, 29], [1, 42], [1, 5338]]);
+    assert.deepEqual(runs, [[630, 1 / 30]]);
+    // The light points panel disappears when scoring ends.
+    const [before] = await framePixels(page, [[1190, 130]], 20.9);
+    const [end] = await framePixels(page, [[1190, 130]], 20.99);
+    near(before, [226, 239, 229]);
+    near(end, [8, 56, 33]);
   } finally { input.dispose(); }
 });
 
@@ -385,6 +404,48 @@ test('the flag list suggests likely countries, names home nations and remembers 
   assert.match(await page.locator('#score-description').textContent(), /Inès Martin/);
 });
 
+test('a full scoreboard export can be canceled without offering a partial file', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'en/studio/');
+  const match = JSON.parse(await readFile(fixture, 'utf8'));
+  match.durationMs = 5_478_000;
+  match.points = Array.from({ length: 180 }, (_, i) => ({
+    ...match.points[i % 3], id: String(i), atMs: (i + 1) * 30_000,
+  }));
+  await page.locator('#score-file').setInputFiles({
+    name: 'match.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(match)),
+  });
+  await page.locator('#tab-export').click();
+  await page.locator('#generate').click();
+  await page.waitForFunction(() => document.querySelector('#export-progress').value > 0);
+  await page.locator('#cancel-export').click();
+  await page.locator('#studio-status').filter({ hasText: /canceled/i }).waitFor();
+  assert.equal(await page.locator('#download').getAttribute('href'), null);
+  assert.equal(await page.locator('#generate').isEnabled(), true);
+});
+
+// Keep the long file-writing test small. Stretch a real key frame into four stills
+// instead of encoding and converting two hours of ordinary video in the test suite.
+async function twoHourClip(bytes) {
+  const input = new Input({ formats: [MP4], source: new BufferSource(bytes) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    const frame = await new EncodedPacketSink(track).getFirstKeyPacket();
+    const decoderConfig = await track.getDecoderConfig();
+    const target = new BufferTarget();
+    const output = new Output({ target, format: new Mp4OutputFormat() });
+    const source = new EncodedVideoPacketSource('avc');
+    output.addVideoTrack(source);
+    await output.start();
+    for (const [timestamp, duration] of [[0, 10], [10, 3590], [3600, 3500], [7100, 100]]) {
+      await source.add(frame.clone({ timestamp, duration }), { decoderConfig });
+    }
+    await output.finalize();
+    return Buffer.from(target.buffer);
+  } finally { input.dispose(); }
+}
+
 test('long finished videos stream to a local file, with a device fallback and atomic cancellation', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -414,11 +475,14 @@ test('long finished videos stream to a local file, with a device fallback and at
   await page.locator('#score-file').setInputFiles({
     name: 'long.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)),
   });
+  await page.locator('#tab-trim').click();
+  await page.locator('#next-point').click();
+  await page.locator('#end-here').click();
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const event = page.waitForEvent('download');
   await page.locator('#download').click();
-  const clip = await readFile(await (await event).path());
+  const clip = await twoHourClip(await readFile(await (await event).path()));
   await page.locator('#tab-sync').click();
   await page.locator('#clip-file').setInputFiles({ name: 'original.mp4', mimeType: 'video/mp4', buffer: clip });
   await page.locator('#align-clip').click();

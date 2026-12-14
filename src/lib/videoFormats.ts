@@ -20,7 +20,7 @@ export function boardPlace(format: VideoFormat, margin: EdgeMargin = 'medium') {
   return { x: edgeMargins[margin], y: edgeMargins[margin], width: 480 };
 }
 
-/** Longer selections require a streaming destination. Overlay exports only encode score changes. */
+/** Longer finished videos require a streaming destination. */
 export const maxBufferedMs = 10 * 60_000;
 export const maxFinishedMs = 120 * 60_000;
 export type Resolution = 720 | 1080;

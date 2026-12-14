@@ -1,68 +1,119 @@
 import {
-  ALL_FORMATS, BlobSource, BufferTarget, CanvasSource, Conversion, Input, Mp4OutputFormat, Output, Quality, StreamTarget, canEncodeVideo,
+  ALL_FORMATS, BlobSource, BufferTarget, Conversion, EncodedPacket, EncodedVideoPacketSource,
+  Input, Mp4OutputFormat, Output, Quality, StreamTarget,
 } from 'mediabunny';
 import type { BoardStyle } from './boardColors';
 import { encodingFor, exportMode, outputFrame, type Resolution, type EdgeMargin, type Framing, type VideoFormat } from './videoFormats';
 import { scoreAt, scoreIndexAtTime, type ClipRange, type VideoScore } from './videoScore';
 import { drawBoard, panelHeight, panelWidth, type BoardLabels, type Roster } from './videoScoreBoard';
 
-// Twice the drawing size stays sharp over 4K footage, and a still scoreboard costs almost nothing to encode.
+// Twice the drawing size stays sharp over 4K footage.
 const width = panelWidth * 2, height = panelHeight * 2;
-const config = { codec: 'avc', quality: new Quality('high'), latencyMode: 'realtime' } as const;
+const frameRate = 30;
+// H.264 Constrained Baseline has no B-frames. Any prefix of a group starting with a key frame
+// can be played on its own, including when the next score interrupts the group.
+const config: VideoEncoderConfig = {
+  codec: 'avc1.42401f', width, height, framerate: frameRate, bitrate: 2_000_000, latencyMode: 'quality',
+};
 
-export function canEncodeScoreMp4() {
-  return canEncodeVideo('avc', { ...config, width, height }).catch(() => false);
+export async function canEncodeScoreMp4() {
+  try { return !!(await VideoEncoder.isConfigSupported(config)).supported; }
+  catch { return false; }
 }
 
-export async function renderScoreMp4(match: VideoScore, roster: Roster, range: ClipRange, labels: BoardLabels, style: BoardStyle) {
+interface ScoreboardExport {
+  /** Match clock for an overlay, clip clock for a finished video. */
+  range: ClipRange;
+  style: BoardStyle;
+  signal: AbortSignal;
+  onProgress: (progress: number) => void;
+}
+
+// A still only needs one independently decodable group. Reuse it for longer rallies
+// so a full match does not require encoding hundreds of thousands of identical frames.
+async function encodeStill(encoder: VideoEncoder, canvas: HTMLCanvasElement, start: number, length: number) {
+  const still = new VideoFrame(canvas, { timestamp: 0 });
+  try {
+    for (let i = 0; i < length; i++) {
+      const frame = new VideoFrame(still, { timestamp: Math.round((start + i) * 1e6 / frameRate) });
+      try { encoder.encode(frame, { keyFrame: i === 0 }); }
+      finally { frame.close(); }
+    }
+    await encoder.flush();
+  } finally {
+    still.close();
+  }
+}
+
+export async function renderScoreMp4(
+  match: VideoScore, roster: Roster, labels: BoardLabels,
+  { range, style, signal, onProgress }: ScoreboardExport,
+) {
   if (!await canEncodeScoreMp4()) throw new Error('unsupported-avc');
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
   const target = new BufferTarget();
   const output = new Output({ target, format: new Mp4OutputFormat({ fastStart: 'in-memory' }) });
-  const source = new CanvasSource(canvas, config);
-  output.addVideoTrack(source);
-  await output.start();
+  const source = new EncodedVideoPacketSource('avc');
+  output.addVideoTrack(source, { frameRate });
+  const group: { packet: EncodedPacket; meta?: EncodedVideoChunkMetadata }[] = [];
+  let encoderError: DOMException | undefined;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => group.push({ packet: EncodedPacket.fromEncodedChunk(chunk), meta }),
+    error: error => { encoderError = error; },
+  });
   try {
+    await output.start();
+    encoder.configure(config);
     const { startMs, endMs } = range;
-    const index = scoreIndexAtTime(match, startMs);
-    let at = startMs, state = scoreAt(match, index).state;
-    const add = async (until: number) => {
-      drawBoard(canvas, state, roster, labels, style);
-      await source.add((at - startMs) / 1000, (until - at) / 1000, { keyFrame: true });
-    };
-    for (const point of match.points.slice(index)) {
-      if (point.atMs >= endMs) break;
-      if (point.atMs > at) await add(point.atMs);
-      at = point.atMs;
-      state = point.scoreAfter;
+    // Editors can skip minutes-long still frames. Round absolute boundaries on one
+    // 30 fps clock so rounding individual rallies never shifts the rest of the match.
+    const frames = Math.max(1, Math.round((endMs - startMs) * frameRate / 1000));
+    let frame = 0;
+    for (let i = scoreIndexAtTime(match, startMs); frame < frames; i++) {
+      signal.throwIfAborted();
+      const next = match.points[i];
+      // Keep a frame for the last visible score even if its hold is shorter than 1/30 s.
+      const until = next && next.atMs < endMs
+        ? Math.min(frames - 1, Math.ceil((next.atMs - startMs) * frameRate / 1000))
+        : frames;
+      if (until <= frame) continue;
+      drawBoard(canvas, scoreAt(match, i).state, roster, labels, style);
+      const length = Math.min(until - frame, 3 * frameRate);
+      group.length = 0;
+      await encodeStill(encoder, canvas, frame, length);
+      signal.throwIfAborted();
+      if (group.length !== length || group[0].packet.type !== 'key') throw new Error('encoding-failed');
+      const first = frame;
+      for (; frame < until; frame++) {
+        const { packet, meta } = group[(frame - first) % length];
+        await source.add(packet.clone({ timestamp: frame / frameRate, duration: 1 / frameRate }), meta);
+      }
+      onProgress(frame / frames);
     }
-    await add(endMs);
     source.close();
     await output.finalize();
+    signal.throwIfAborted();
     if (!target.buffer) throw new Error('encoding-failed');
     return new Blob([target.buffer], { type: 'video/mp4' });
   } catch (error) {
     if (output.state !== 'finalized' && output.state !== 'canceled') await output.cancel();
-    throw error;
+    throw encoderError ?? error;
+  } finally {
+    if (encoder.state !== 'closed') encoder.close();
   }
 }
 
-export interface FinishedVideo {
+export interface FinishedVideo extends ScoreboardExport {
   clip: Blob;
   destination?: FileSystemFileHandle;
   resolution: Resolution;
-  /** The part of the clip to keep, on the clip's own clock. */
-  range: ClipRange;
   /** Match time at the start of the clip. */
   offsetMs: number;
   format: VideoFormat;
   framing: Framing;
   margin: EdgeMargin;
-  style: BoardStyle;
-  signal: AbortSignal;
-  onProgress: (progress: number) => void;
   onFinalizing: () => void;
 }
 
