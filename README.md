@@ -12,7 +12,7 @@ Choose **Finished video**, select a recording, and use the arrows to find a poin
 
 - Up to 10 minutes, Studio creates a download that you can also share on supported devices.
 - For longer selections up to 2 hours, use a desktop browser with local file saving, such as Chrome or Edge. Choose a new MP4 destination when prompted. Keep the page open until saving finishes. The size estimate excludes audio and actual size varies with the recording.
-- **Scoreboard only** works for the full match without the finished-video duration limits.
+- **Scoreboard only** exports the full match at a constant 30 fps for video editors. Keep the page open until the download is ready. When sharing through a messaging app, send the MP4 as a file to preserve its timing.
 
 ## Scoreboard
 
