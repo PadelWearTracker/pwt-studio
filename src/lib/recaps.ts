@@ -1,4 +1,4 @@
-import { actors, nextServer, type ServiceOrder, type VideoScore } from './videoScore.ts';
+import { actors, gamePointFor, nextServer, wonSet, type ServiceOrder, type VideoScore } from './videoScore.ts';
 
 type Pair = [number, number];
 type SetRecap = {
@@ -31,13 +31,10 @@ export function recaps(match: VideoScore, orders: ServiceOrder[] = match.service
     };
     const winner = point.winner === 'A' ? 0 : 1;
     current.points[winner]++;
-    if (server && current.breaks && !before.tieBreak) {
+    if (server && current.breaks && gamePointFor(before, 1 - server.team)) {
       const receiver = 1 - server.team;
-      const score = before.points[receiver];
-      if (before.decidingPoint || score === 4 || (score === 3 && before.points[server.team] < 3)) {
-        current.breaks.chances[receiver]++;
-        if (winner === receiver) current.breaks.won[receiver]++;
-      }
+      current.breaks.chances[receiver]++;
+      if (winner === receiver) current.breaks.won[receiver]++;
     }
     if (!actor || !outcome) current.winners = current.errors = undefined;
     else if (outcome === 'ERROR') current.errors = undefined;
@@ -47,10 +44,8 @@ export function recaps(match: VideoScore, orders: ServiceOrder[] = match.service
     if (actor) totals[actors.indexOf(actor)] += outcome === 'WINNER' ? 1 : outcome === 'UNFORCED' ? -1 : 0;
     if (after.sets.length > set || after.points === null) {
       const games = after.sets[set - 1];
-      const high = games[winner], low = games[1 - winner];
-      const closed = nineGames ? high === 9 && low <= 8 :
-        (high === 6 && low <= 4) || (high === 7 && (low === 5 || low === 6));
-      if (!closed || (after.points === null && after.sets.length !== set)) return sets;
+      if (!wonSet(games[winner], games[1 - winner], nineGames) ||
+          (after.points === null && after.sets.length !== set)) return sets;
       current.games = games;
       current.duration = point.atMs - start;
       sets.push(current);

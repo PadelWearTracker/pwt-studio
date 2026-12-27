@@ -71,14 +71,15 @@ test('name formats appear after a successful import and reach the export', async
     const draw = CanvasRenderingContext2D.prototype.fillText;
     window.drawnNames = [];
     CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
-      window.drawnNames.push([this.canvas.width, text]);
+      window.drawnNames.push([this.canvas.isConnected, text]);
       return draw.call(this, text, ...args);
     };
   });
   await page.goto(home + 'fr/studio/');
   const format = value => page.locator(`input[name="name-format"][value="${value}"]`);
-  const drew = (width, name) => page.waitForFunction(([w, n]) => window.drawnNames.some(([pw, pn]) => pw === w && pn === n), [width, name]);
-  await drew(600, 'L. VEGA');
+  const drew = (name, preview = true) => page.waitForFunction(([text, onPage]) =>
+    window.drawnNames.some(([connected, drawn]) => connected === onPage && drawn === text), [name, preview]);
+  await drew('L. VEGA');
   const example = page.locator('#score-example');
   const choices = page.locator('#name-format');
   assert.equal(await example.isVisible(), true);
@@ -90,14 +91,14 @@ test('name formats appear after a successful import and reach the export', async
   const player = page.locator('.player-name').first();
   await page.check('[name=board-layout][value=player]');
   await player.fill('Lucía Fernández Ruiz');
-  await drew(600, 'L. FERNÁNDEZ RUIZ');
+  await drew('L. FERNÁNDEZ RUIZ');
   await player.fill('Émilie de Souza');
   await format('family').check();
-  await drew(600, 'ÉMILIE D.');
+  await drew('ÉMILIE D.');
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
-  await drew(1200, 'ÉMILIE D.');
+  await drew('ÉMILIE D.', false);
   assert.equal(await page.locator('#download').evaluate(async link => {
     const video = document.createElement('video');
     video.src = link.href;
@@ -106,7 +107,7 @@ test('name formats appear after a successful import and reach the export', async
   }), 360);
   await page.locator('#tab-board').click();
   await format('full').check();
-  await drew(600, 'ÉMILIE DE SOUZA');
+  await drew('ÉMILIE DE SOUZA');
   assert.equal(await page.locator('#download').getAttribute('href'), null);
   assert.equal(await player.inputValue(), 'Émilie de Souza');
   await page.locator('#replace-file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
@@ -130,10 +131,10 @@ test('the preview draws score changes, and the download starts at the selected p
   const firstFrame = await board.evaluate(canvas => ({
     width: canvas.width,
     height: canvas.height,
-    panel: [...canvas.getContext('2d').getImageData(5, 65, 1, 1).data],
-    points: [...canvas.getContext('2d').getImageData(595, 65, 1, 1).data],
+    panel: [...canvas.getContext('2d').getImageData(10, 130, 1, 1).data],
+    points: [...canvas.getContext('2d').getImageData(1022, 130, 1, 1).data],
   }));
-  assert.deepEqual(firstFrame, { width: 600, height: 100, panel: [23, 23, 23, 255], points: [230, 204, 152, 255] });
+  assert.deepEqual(firstFrame, { width: 1032, height: 200, panel: [247, 245, 239, 255], points: [230, 204, 152, 255] });
   const pixels = () => board.evaluate(canvas => canvas.toDataURL());
   const initial = await pixels();
   await page.locator('#next-point').click();
@@ -157,7 +158,7 @@ test('the preview draws score changes, and the download starts at the selected p
     const video = await input.getPrimaryVideoTrack();
     assert.ok(video);
     assert.equal(await video.getCodec(), 'avc');
-    assert.equal(await video.getDisplayWidth(), 1200);
+    assert.equal(await video.getDisplayWidth(), 1032);
     assert.equal(await video.getDisplayHeight(), 200);
     assert.equal(await input.computeDuration(), 25);
   } finally { input.dispose(); }
@@ -205,14 +206,14 @@ test('a late trim keeps a steady frame rate and each rally on the match clock th
     ]);
     assert.deepEqual(runs, [[630, 1 / 30]]);
     // The light points panel disappears when scoring ends.
-    const [before] = await framePixels(page, [[1190, 130]], 20.9);
-    const [end] = await framePixels(page, [[1190, 130]], 20.99);
+    const [before] = await framePixels(page, [[1022, 130]], 20.9);
+    const [end] = await framePixels(page, [[1022, 130]], 20.99);
     near(before, [230, 204, 152]);
     near(end, [51, 51, 51]);
   } finally { input.dispose(); }
 });
 
-test('theme, layout, service indicator and flag visibility are remembered without changing the saved country', async t => {
+test('theme, layout and flag visibility are remembered without changing the saved country', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.goto(home + 'fr/studio/');
@@ -225,12 +226,10 @@ test('theme, layout, service indicator and flag visibility are remembered withou
   assert.deepEqual(await style.locator('option:enabled').allTextContents(), ['Ivoire & champagne', 'Carbone', 'PWT']);
   assert.equal(await style.inputValue(), 'ivory');
   assert.equal(await page.isChecked('[name=board-layout][value=team]'), true);
-  assert.ok(await page.isChecked('[name=service-marker][value=motion]'));
-  await page.check('[name=service-marker][value=dot]');
   await style.selectOption('pwt');
   await country.selectOption('CH');
   await page.check('[name=board-layout][value=player]');
-  assert.equal(await board.getAttribute('height'), '180');
+  assert.equal(await board.getAttribute('height'), '360');
   const preview = () => board.evaluate(canvas => canvas.toDataURL());
   const withFlag = await preview();
   await flags.uncheck();
@@ -240,16 +239,14 @@ test('theme, layout, service indicator and flag visibility are remembered withou
   await page.locator('#score-file').setInputFiles(fixture);
   await board.waitFor();
   assert.equal(await style.inputValue(), 'pwt');
-  assert.ok(await page.isChecked('[name=service-marker][value=dot]'));
   assert.equal(await flags.isChecked(), false);
-  assert.equal(await board.getAttribute('height'), '180');
+  assert.equal(await board.getAttribute('height'), '360');
   await flags.check();
   assert.equal(await country.inputValue(), 'CH');
   assert.equal(await preview(), withFlag);
   await page.locator('#reset-colors').click();
   assert.equal(await style.inputValue(), 'ivory');
-  assert.equal(await board.getAttribute('height'), '180');
-  assert.ok(await page.isChecked('[name=service-marker][value=dot]'));
+  assert.equal(await board.getAttribute('height'), '360');
 });
 
 test('partners from the same country share a flag only when sharing a line', async t => {
@@ -273,7 +270,7 @@ test('legacy color preferences keep custom colors and name format', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.addInitScript(() => localStorage.setItem('pwt-studio.appearance', JSON.stringify({
-    panel: '#112b53', points: '#79e1e5', format: 'full',
+    panel: '#112b53', points: '#79e1e5', format: 'full', marker: 'dot',
   })));
   await page.goto(home + 'en/studio/');
   await page.locator('#try-demo').click();
@@ -282,13 +279,18 @@ test('legacy color preferences keep custom colors and name format', async t => {
   assert.equal(await page.locator('#points-color').inputValue(), '#79e1e5');
   assert.ok(await page.isChecked('[name=name-format][value=full]'));
   assert.ok(await page.isChecked('[name=board-layout][value=team]'));
-  assert.ok(await page.isChecked('[name=service-marker][value=motion]'));
   assert.ok(await page.isChecked('#show-flags'));
+  assert.equal(await page.locator('[name=service-marker]').count(), 0);
+  await page.uncheck('#show-flags');
+  assert.equal(await page.evaluate(() => 'marker' in JSON.parse(localStorage.getItem('pwt-studio.appearance'))), false);
 });
 
-test('only the known server gets gold and a marker, with a separate indicator for team-only service', async t => {
+test('the gold PWT logo stays before the score for either server or a serving pair', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
+  await page.addInitScript(() => localStorage.setItem('pwt-studio.appearance', JSON.stringify({
+    panel: '#f7f5ef', points: '#e6cc98', marker: 'name',
+  })));
   await page.goto(home + 'fr/studio/');
   await page.locator('#score-file').setInputFiles(fixture);
   await page.locator('.player-name').nth(0).fill('Martin');
@@ -296,39 +298,35 @@ test('only the known server gets gold and a marker, with a separate indicator fo
   const board = page.locator('#score-board');
   const markers = () => board.evaluate(canvas => {
     const ctx = canvas.getContext('2d');
-    let gold = 0, ball = 0;
-    const area = ctx.getImageData(84, 0, 490 - 84, canvas.height / 2);
+    let gold = 0, logo = 0, logoY = 0;
+    const area = ctx.getImageData(0, 0, 812, canvas.height / 2);
     for (let i = 0; i < area.data.length; i += 4) {
-      const x = 84 + i / 4 % area.width;
+      const x = (i / 4 % area.width) / 2;
       const [r, g, b] = area.data.subarray(i, i + 3);
       if (r === 128 && g === 84 && b === 0) gold = Math.max(gold, x);
-      if (r === 160 && g === 109 && b === 16) ball = Math.max(ball, x);
+      if (r === 160 && g === 109 && b === 16) {
+        logo = Math.max(logo, x);
+        logoY = Math.floor(i / 4 / area.width) / 2;
+      }
     }
-    return { gold, ball };
+    return { gold, logo, logoY };
   });
-  assert.deepEqual(await markers(), { gold: 0, ball: 0 });
+  assert.deepEqual(await markers(), { gold: 0, logo: 0, logoY: 0 });
   await page.locator('.service-settings summary').click();
   const order = page.locator('.service-set').first().locator('select');
   await order.first().selectOption('A');
   const pair = await markers();
   assert.equal(pair.gold, 0);
-  assert.ok(pair.ball > 450);
-  await page.check('[name=service-marker][value=dot]');
-  const pairDot = await markers();
-  assert.equal(pairDot.ball, 0);
-  assert.ok(pairDot.gold > 450);
+  assert.ok(pair.logo > 389 && pair.logo < 395);
   for (const layout of ['team', 'player']) {
     await page.check(`[name=board-layout][value=${layout}]`);
     for (const slot of ['1', '2']) {
       await order.nth(1).selectOption(slot);
-      await page.check('[name=service-marker][value=motion]');
-      const { gold, ball } = await markers();
-      assert.ok(gold > 100 && ball - gold > 25 && ball - gold < 35);
-      if (layout === 'team') assert.equal(ball < 260, slot === '1');
-      await page.check('[name=service-marker][value=dot]');
-      const dot = await markers();
-      assert.equal(dot.ball, 0);
-      assert.ok(dot.gold - gold > 12 && dot.gold - gold < 22);
+      const { gold, logo, logoY } = await markers();
+      assert.ok(Math.abs(logo - pair.logo) <= 1);
+      assert.ok(gold > 50);
+      if (layout === 'team') assert.equal(gold < 150, slot === '1');
+      else assert.equal(logoY < 45, slot === '1');
     }
   }
 });
@@ -340,7 +338,7 @@ test('chosen colors reach the preview and the exported scoreboard, and can be re
   await page.locator('#score-file').setInputFiles(fixture);
   const board = page.locator('#score-board');
   await board.waitFor({ state: 'visible' });
-  const colors = () => board.evaluate(canvas => [5, 595].map(x => [...canvas.getContext('2d').getImageData(x, 65, 1, 1).data.slice(0, 3)]));
+  const colors = () => board.evaluate(canvas => [10, 1022].map(x => [...canvas.getContext('2d').getImageData(x, 130, 1, 1).data.slice(0, 3)]));
   const standard = await colors();
   await page.locator('#panel-color').fill('#ffffff');
   await page.locator('#points-color').fill('#202080');
@@ -349,7 +347,7 @@ test('chosen colors reach the preview and the exported scoreboard, and can be re
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
-  const exported = await framePixels(page, [[10, 130], [1190, 130]]);
+  const exported = await framePixels(page, [[10, 130], [1022, 130]]);
   near(exported[0], [255, 255, 255]);
   near(exported[1], [32, 32, 128]);
 
@@ -379,13 +377,81 @@ test('marks set at the current point select the part to export, and a mark past 
   assert.match(await page.locator('#export-duration').textContent(), /0:05/);
 });
 
-test('a synced clip becomes a finished vertical video with the score drawn on it', async t => {
+test('the tab follows the service team and deciding rule, with no permanent header', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.id === 'score-board') {
+        window.boardText ??= [];
+        window.boardText.push(text);
+      }
+      return fillText.call(this, text, ...args);
+    };
+  });
+  await page.goto(home + 'fr/studio/');
+  const data = JSON.parse(await readFile(fixture, 'utf8'));
+  data.initial.points = [2, 3];
+  data.pointRule = 'GOLDEN_POINT';
+  data.points[0].scoreAfter = { ...data.initial, points: [3, 3], decidingPoint: true };
+  data.points.length = 1;
+  const load = async (input, name) => {
+    await page.locator(input).setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+    await page.locator('#file-name').filter({ hasText: name }).waitFor();
+  };
+  await load('#score-file', 'golden.json');
+  const text = () => page.evaluate(() => window.boardText.slice(-3));
+  await page.locator('.service-settings summary').click();
+  const first = page.locator('.service-set select').first();
+  await first.selectOption('A');
+  assert.deepEqual(await text(), ['30', '40', 'BREAK POINT']);
+  assert.match(await page.locator('#score-description').textContent(), /^Balle de break/);
+  assert.match(await page.locator('#playhead').getAttribute('aria-valuetext'), /Balle de break/);
+  await first.selectOption('B');
+  assert.deepEqual(await text(), ['0', '30', '40']);
+  await page.locator('#next-point').click();
+  assert.deepEqual(await text(), ['GP', 'GP', 'GOLDEN POINT']);
+  data.pointRule = 'STAR_POINT';
+  await load('#replace-file', 'star.json');
+  await page.locator('#next-point').click();
+  assert.deepEqual(await text(), ['SP', 'SP', 'STAR POINT']);
+  assert.doesNotMatch(await page.locator('#playhead').getAttribute('aria-valuetext'), /SP–SP/);
+});
+
+test('a tie-break tab appears and clears in the preview, standalone MP4 and finished video', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.goto(home + 'en/studio/');
-  await page.locator('#score-file').setInputFiles(fixture);
+  const data = JSON.parse(await readFile(fixture, 'utf8'));
+  const tie = a => ({ sets: [[6, 4], [6, 6]], points: [a, 6], tieBreak: true, decidingPoint: false });
+  data.initial = tie(5);
+  const end = { sets: [[6, 4], [7, 6]], points: null, tieBreak: false, decidingPoint: false };
+  data.points = data.points.map(({ id, atMs }, i) => ({ id, atMs, winner: 'A', scoreAfter: [tie(6), tie(7), end][i] }));
+  data.serviceOrders = [{ set: 2, firstTeam: 'A', firstA: 1, firstB: 2 }];
+  await page.locator('#score-file').setInputFiles({ name: 'tie.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
   await page.locator('#export-kind').waitFor();
   assert.equal(await page.locator('input[value="scoreboard"]').isChecked(), true);
+  const board = page.locator('#score-board');
+  const description = page.locator('#score-description');
+  const geometry = () => board.evaluate(canvas => [
+    canvas.height, canvas.getContext('2d').getImageData(600, canvas.height - 16, 1, 1).data[3],
+  ]);
+  assert.match(await description.textContent(), /^Set point/);
+  assert.deepEqual(await geometry(), [200, 255]);
+  await page.locator('input[value="finished"]').check();
+  assert.deepEqual(await geometry(), [268, 0]);
+  await page.locator('#next-point').click();
+  assert.deepEqual(await geometry(), [200, 255]);
+  await page.locator('#next-point').click();
+  assert.match(await description.textContent(), /^Match point/);
+  assert.deepEqual(await geometry(), [268, 0]);
+  await page.locator('#next-point').click();
+  assert.doesNotMatch(await description.textContent(), /Match point|Serving/);
+  assert.deepEqual(await geometry(), [200, 255]);
+  for (let i = 0; i < 3; i++) await page.locator('#previous-point').click();
+  await page.locator('input[value="scoreboard"]').check();
+  assert.deepEqual(await geometry(), [200, 255]);
 
   // Studio's own export is a valid landscape clip: 30 seconds, no sound.
   await page.locator('#tab-export').click();
@@ -393,6 +459,11 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   const clipEvent = page.waitForEvent('download');
   await page.locator('#download').click();
   const clip = await (await clipEvent).path();
+  const tab = [[16, 176], [600, 176]];
+  const [label, beside] = await framePixels(page, tab);
+  near(label, [247, 245, 239]);
+  near(beside, [51, 51, 51]);
+  near((await framePixels(page, tab, 6))[1], [247, 245, 239]);
   await page.locator('#tab-sync').click();
   await page.locator('#clip-file').setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: await readFile(clip) });
   await page.locator('#video-format').waitFor({ state: 'visible' });
@@ -410,10 +481,18 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
-  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 60], [18, 60], [496, 60]]);
+  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 60], [18, 60], [430, 60]]);
   near(outside, [0, 0, 0]);
-  near(inside, [23, 23, 23]);
+  near(inside, [247, 245, 239]);
   near(rightOfBoard, [0, 0, 0]);
+  const underScore = [[18, 104], [290, 104]];
+  const [setPoint, court] = await framePixels(page, underScore);
+  near(setPoint, [247, 245, 239]);
+  near(court, [0, 0, 0]);
+  for (const [time, visible] of [[6, false], [16, true], [26, false]]) {
+    const [below] = await framePixels(page, underScore, time);
+    near(below, visible ? [247, 245, 239] : [0, 0, 0]);
+  }
 
   await page.locator('#tab-sync').click();
   await page.locator('input[value="vertical"]').check();
@@ -466,32 +545,22 @@ test('player flags and the recorded or manually supplied server reach the MP4 an
   await page.locator('.player-flag').nth(1).selectOption('FR');
   const description = page.locator('#score-description');
   assert.match(await description.textContent(), /Serving · Fernández Ruiz/);
-  const { nameEnd, flagX } = await page.locator('#score-board').evaluate(canvas => {
+  const flagX = await page.locator('#score-board').evaluate(canvas => {
     const ctx = canvas.getContext('2d');
     ctx.font = '700 24px Arial, sans-serif';
-    const flagX = Math.round(96 + ctx.measureText('A1').width + ctx.measureText(' / ').width);
-    return { flagX, nameEnd: flagX + 31 + ctx.measureText('F. RUIZ').width };
+    return Math.round(12 + ctx.measureText('A1').width + ctx.measureText(' / ').width);
   });
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state:'visible' });
-  const [ball, blue, white, red] = await framePixels(page, [
-    [Math.round((nameEnd + 22.5) * 2), 49], ...[4, 12, 20].map(dx => [(flagX + dx) * 2, 50]),
+  const [logo, blue, white, red] = await framePixels(page, [
+    [746, 46], ...[4, 12, 20].map(dx => [(flagX + dx) * 2, 50]),
   ]);
-  near(ball, [160, 109, 16]);
+  assert.ok(logo[0] > logo[2] + 85 && logo[1] < 160, String(logo));
   assert.ok(blue[2] > blue[0] + 70 && red[0] > red[1] + 70);
   near(white, [255, 255, 255]);
 
   await page.locator('#tab-board').click();
-  await page.check('[name=service-marker][value=dot]');
-  assert.equal(await page.locator('#download').getAttribute('href'), null);
-  await page.locator('#tab-export').click();
-  await page.locator('#generate').click();
-  await page.locator('#download').waitFor();
-  const [dot, empty] = await framePixels(page, [[Math.round((nameEnd + 12) * 2), 50], [Math.round((nameEnd + 23) * 2), 50]]);
-  near(dot, [128, 84, 0]);
-  near(empty, [247, 245, 239]);
-
   await page.locator('#replace-file').setInputFiles(fixture);
   await page.locator('#file-name').filter({ hasText: 'video_score_v1.json' }).waitFor();
   assert.equal(await player.inputValue(), '');
@@ -741,7 +810,7 @@ test('the loaded editor works offline when the browser blocks saved preferences'
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
   assert.match(await page.locator('#download').getAttribute('href'), /^blob:/);
-  const [panel, points] = await framePixels(page, [[180, 50], [1190, 50]]);
+  const [panel, points] = await framePixels(page, [[10, 50], [1022, 50]]);
   near(panel, [8, 56, 33]);
   near(points, [226, 239, 229]);
 });

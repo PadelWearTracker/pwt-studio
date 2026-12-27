@@ -4,7 +4,7 @@ import { setupAppearance } from './studioAppearance';
 import { localSavePicker, pickDestination } from './studioSave';
 import {
   adjacentPointTime, clipEndMs, durationText, elapsed, parseVideoScore, pointLabel,
-  nextServer, recordedMs, scoreAt, scoreIndexAtTime, setsText, type Board, type ClipRange, type VideoScore,
+  nextServer, recordedMs, scoreAt, scoreMoment, scoreIndexAtTime, setsText, type Board, type ClipRange, type VideoScore,
 } from './videoScore';
 import { readScoreLink } from './videoScoreLink';
 import { drawBoard, type Roster } from './videoScoreBoard';
@@ -71,7 +71,6 @@ export function initStudio() {
   const status = $('studio-status');
   const editHelp = $('edit-help');
   const language = document.documentElement.lang;
-  const boardLabels = { tieBreak: labels.tieBreak!, star: labels.star!, golden: labels.golden! };
   const players = setupPlayers(root, language, () => {
     resetExport();
     if (match) cards.load(match);
@@ -88,7 +87,7 @@ export function initStudio() {
         { label: 'B', players: examplePlayers.slice(2).map(player) },
       ],
     };
-    drawBoard(example.querySelector('canvas')!, demo.initial, exampleRoster, boardLabels, appearance.read());
+    drawBoard(example.querySelector('canvas')!, demo.initial, exampleRoster, demo.matchFormat, appearance.read());
   }
   drawExample();
   players.atlas.addEventListener('load', () => { drawExample(); refresh(); });
@@ -241,14 +240,17 @@ export function initStudio() {
   }
   void checkEncoder();
 
-  function scoreText(state: Board) {
+  function scoreText(state: Board, moment: ReturnType<typeof scoreMoment>) {
     const set = state.sets.length;
+    const deciding = state.pointKind === 'SP' ? 'star' : state.pointKind === 'GP' ? 'golden' : undefined;
     return [
       labels.set + ' ' + set,
       state.sets.at(-1)!.join('–'),
       state.points === null ? labels.finished : undefined,
-      state.tieBreak ? labels.tieBreak : state.pointKind === 'SP' ? labels.star : state.pointKind === 'GP' ? labels.golden : state.decidingPoint ? labels.deciding : undefined,
-      state.points === null ? undefined : [pointLabel(state, 0), pointLabel(state, 1)].join('–'),
+      state.tieBreak ? labels.tieBreak : undefined,
+      deciding ? labels[deciding] : state.decidingPoint ? labels.deciding : undefined,
+      state.points && !deciding ? [pointLabel(state, 0), pointLabel(state, 1)].join('–') : undefined,
+      moment && moment !== deciding ? labels[moment] : undefined,
     ].filter(Boolean).join(' · ');
   }
 
@@ -272,24 +274,26 @@ export function initStudio() {
     playhead.value = String(localMs);
     previous.disabled = Boolean(exporting) || adjacentTime(localMs, -1) === undefined;
     next.disabled = Boolean(exporting) || adjacentTime(localMs, 1) === undefined;
-    time.value = [timecode(localMs), pointTime === 0 && !inDemo ? labels.initial : undefined, scoreText(state)].filter(Boolean).join(' · ');
-    playhead.setAttribute('aria-valuetext', time.value);
     const roster = players.roster;
     const server = nextServer(state, roster.orders);
-    const pointsHeading = state.tieBreak ? labels.tieBreak : state.pointKind === 'SP' ? labels.star :
-      state.pointKind === 'GP' ? labels.golden : state.decidingPoint ? labels.deciding : labels.points;
-    $<HTMLOutputElement>('score-description').value = roster.teams.map((team, i) => [
+    const moment = scoreMoment(state, match.matchFormat, server?.team);
+    time.value = [timecode(localMs), pointTime === 0 && !inDemo ? labels.initial : undefined, scoreText(state, moment)].filter(Boolean).join(' · ');
+    playhead.setAttribute('aria-valuetext', time.value);
+    const pointsHeading = state.tieBreak ? labels.tieBreak : state.decidingPoint ? labels.deciding : labels.points;
+    $<HTMLOutputElement>('score-description').value = (moment ? labels[moment] + ' · ' : '') + roster.teams.map((team, i) => [
       team.label, team.players.map(player => player.name).join(' / '),
       ...(server?.team === i ? [labels.serving + ' · ' + (server.player === undefined ? team.label : team.players[server.player].name)] : []), ...state.sets.map((set, index) => `${labels.set} ${index + 1} · ${set[i]}`),
       ...(state.points ? [`${pointsHeading} · ${pointLabel(state, i)}`] : []),
     ].join(', ')).join(' / ');
     startHere.disabled = Boolean(exporting) || localMs >= timelineEnd();
     endHere.disabled = Boolean(exporting) || localMs <= 0;
-    drawBoard(canvas, state, roster, boardLabels, boardStyle());
+    drawBoard(canvas, state, roster, match.matchFormat, boardStyle(), !finished());
     for (const guide of guides) {
-      const height = guide.width * canvas.height / canvas.width;
+      const height = Math.round(guide.width * canvas.height / canvas.width);
       if (guide.height !== height) guide.height = height;
-      guide.getContext('2d')!.drawImage(canvas, 0, 0, guide.width, guide.height);
+      const ctx = guide.getContext('2d')!;
+      ctx.clearRect(0, 0, guide.width, guide.height);
+      ctx.drawImage(canvas, 0, 0, guide.width, guide.height);
     }
   }
 
@@ -600,7 +604,7 @@ export function initStudio() {
         },
       };
       const result = asFinished
-        ? await renderFinishedMp4(match, roster, boardLabels, {
+        ? await renderFinishedMp4(match, roster, {
             ...common, clip: clip!, range: { ...videoTrim }, offsetMs: offsetMs!,
             format: chosen(formats).value as VideoFormat, framing: chosen(framings).value as Framing,
             margin: chosen(margins).value as EdgeMargin,
@@ -610,7 +614,7 @@ export function initStudio() {
               setStatus(status, labels.finalizing!);
             },
           })
-        : { saved: false as const, blob: await renderScoreMp4(match, roster, boardLabels, { ...common, range: selected }), lostSound: false };
+        : { saved: false as const, blob: await renderScoreMp4(match, roster, { ...common, range: selected }), lostSound: false };
       const { lostSound } = result;
       if (result.saved) {
         setStatus(status, [labels.saved, destination!.name, timecode(selected.endMs - selected.startMs),

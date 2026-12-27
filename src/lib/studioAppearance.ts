@@ -9,20 +9,18 @@ export function setupAppearance(root: HTMLElement) {
   const preset = root.querySelector<HTMLSelectElement>('#board-style')!;
   const sample = root.querySelector<HTMLElement>('#style-sample')!;
   const layouts = [...root.querySelectorAll<HTMLInputElement>('input[name="board-layout"]')];
-  const markers = [...root.querySelectorAll<HTMLInputElement>('input[name="service-marker"]')];
   const flags = root.querySelector<HTMLInputElement>('#show-flags')!;
   const formats = [...root.querySelectorAll<HTMLInputElement>('input[name="name-format"]')];
   const reset = root.querySelector<HTMLButtonElement>('#reset-colors')!;
   const read = (): BoardStyle => ({
     panel: panel.value, points: points.value, showFlags: flags.checked,
     layout: layouts.find(r => r.checked)?.value === 'player' ? 'player' : 'team',
-    marker: markers.find(r => r.checked)?.value === 'dot' ? 'dot' : 'motion',
   });
 
   function showPreset() {
     const colors = boardPalette(read());
     preset.value = colors.id ?? 'custom';
-    sample.style.background = `linear-gradient(90deg, ${colors.emblem} 16%, ${colors.panel} 16% 60%, ${colors.active} 60% 78%, ${colors.points} 78%)`;
+    sample.style.background = `linear-gradient(90deg, ${colors.panel} 60%, ${colors.active} 60% 78%, ${colors.points} 78%)`;
   }
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
@@ -33,7 +31,6 @@ export function setupAppearance(root: HTMLElement) {
         for (const radio of formats) radio.checked = radio.value === saved.format;
       }
       for (const radio of layouts) radio.checked = radio.value === (saved.layout === 'player' ? 'player' : 'team');
-      for (const radio of markers) radio.checked = radio.value === (saved.marker === 'dot' ? 'dot' : 'motion');
       flags.checked = saved.showFlags !== false;
     }
   } catch { /* Private browsing can block local storage. */ }
@@ -49,10 +46,10 @@ export function setupAppearance(root: HTMLElement) {
 
   return {
     read,
-    controls: [panel, points, reset, preset, flags, ...layouts, ...markers],
+    controls: [panel, points, reset, preset, flags, ...layouts],
     listen(changed: () => void) {
       for (const field of [panel, points]) field.addEventListener('input', () => { showPreset(); changed(); });
-      for (const field of [flags, ...layouts, ...markers]) field.addEventListener('change', () => { remember(); changed(); });
+      for (const field of [flags, ...layouts]) field.addEventListener('change', () => { remember(); changed(); });
       function apply(style: BoardStyle) {
         panel.value = style.panel;
         points.value = style.points;

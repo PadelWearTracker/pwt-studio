@@ -3,14 +3,13 @@ export interface BoardStyle {
   panel: string;
   points: string;
   layout?: 'team' | 'player';
-  marker?: 'motion' | 'dot';
   showFlags?: boolean;
 }
 
 export const boardPresets = [
-  { id: 'ivory', panel: '#f7f5ef', points: '#e6cc98', emblem: '#171717', sets: '#333333', active: '#171717' },
-  { id: 'carbon', panel: '#15181d', points: '#f5f6f7', emblem: '#15181d', sets: '#2b2f36', active: '#2b2f36' },
-  { id: 'pwt', panel: '#083821', points: '#e2efe5', emblem: '#052b1a', sets: '#052b1a', active: '#104b31' },
+  { id: 'ivory', panel: '#f7f5ef', points: '#e6cc98', sets: '#333333', active: '#171717' },
+  { id: 'carbon', panel: '#15181d', points: '#f5f6f7', sets: '#2b2f36', active: '#2b2f36' },
+  { id: 'pwt', panel: '#083821', points: '#e2efe5', sets: '#052b1a', active: '#104b31' },
 ] as const;
 export const defaultBoardStyle = boardPresets[0];
 
@@ -43,7 +42,7 @@ export const inkOn = (color: string) => contrast(light, color) >= contrast(dark,
 
 export function boardPalette({ panel, points }: BoardStyle) {
   const preset = boardPresets.find(style => style.panel === panel && style.points === points);
-  const { emblem, sets, active } = preset ?? { emblem: panel, sets: panel, active: panel };
+  const { sets, active } = preset ?? { sets: panel, active: panel };
   const ink = inkOn(panel);
   const setInk = inkOn(sets);
   const softInk = mix(setInk, sets, 0.3);
@@ -51,7 +50,8 @@ export function boardPalette({ panel, points }: BoardStyle) {
   const gold = ['#ffda79', '#805400'].find(color => contrast(color, panel) >= readable);
   return {
     id: preset?.id, panel, points, ink, pointsInk, serverInk: gold ?? ink,
-    ballInk: gold === '#805400' ? '#a06d10' : gold ?? ink, emblem, emblemInk: inkOn(emblem),
+    logoInk: gold === '#805400' ? '#a06d10' : gold ?? ink,
+    tab: preset?.id === 'ivory' ? panel : points, tabInk: preset?.id === 'ivory' ? ink : pointsInk,
     sets, active, activeInk: inkOn(active),
     muted: contrast(softInk, sets) >= readable ? softInk : setInk,
     divider: mix(panel, ink, 0.2),

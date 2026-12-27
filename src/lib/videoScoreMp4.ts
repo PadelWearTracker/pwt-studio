@@ -3,9 +3,9 @@ import {
   Input, Mp4OutputFormat, Output, Quality, StreamTarget,
 } from 'mediabunny';
 import type { BoardStyle } from './boardColors';
-import { encodingFor, exportMode, outputFrame, type Resolution, type EdgeMargin, type Framing, type VideoFormat } from './videoFormats';
+import { panelWidth, encodingFor, exportMode, outputFrame, type Resolution, type EdgeMargin, type Framing, type VideoFormat } from './videoFormats';
 import { scoreAt, scoreIndexAtTime, type ClipRange, type VideoScore } from './videoScore';
-import { drawBoard, panelHeight, panelWidth, type BoardLabels, type Roster } from './videoScoreBoard';
+import { drawBoard, panelHeight, type Roster } from './videoScoreBoard';
 
 // Twice the drawing size stays sharp over 4K footage.
 const width = panelWidth * 2;
@@ -46,7 +46,7 @@ async function encodeStill(encoder: VideoEncoder, canvas: HTMLCanvasElement, sta
 }
 
 export async function renderScoreMp4(
-  match: VideoScore, roster: Roster, labels: BoardLabels,
+  match: VideoScore, roster: Roster,
   { range, style, signal, onProgress }: ScoreboardExport,
 ) {
   if (!await canEncodeScoreMp4(style)) throw new Error('unsupported-avc');
@@ -80,7 +80,7 @@ export async function renderScoreMp4(
         ? Math.min(frames - 1, Math.ceil((next.atMs - startMs) * frameRate / 1000))
         : frames;
       if (until <= frame) continue;
-      drawBoard(canvas, scoreAt(match, i).state, roster, labels, style);
+      drawBoard(canvas, scoreAt(match, i).state, roster, match.matchFormat, style, true);
       const length = Math.min(until - frame, 3 * frameRate);
       group.length = 0;
       await encodeStill(encoder, canvas, frame, length);
@@ -119,7 +119,7 @@ export interface FinishedVideo extends ScoreboardExport {
 }
 
 /** Draw the scoreboard on the clip itself. Sound is kept when the browser can carry it over. */
-export async function renderFinishedMp4(match: VideoScore, roster: Roster, labels: BoardLabels, options: FinishedVideo) {
+export async function renderFinishedMp4(match: VideoScore, roster: Roster, options: FinishedVideo) {
   const { clip, range, offsetMs, format, framing, margin, style, signal, onProgress } = options;
   if (exportMode(range.endMs - range.startMs, !!options.destination) === 'trim') throw new Error('unsupported-clip');
   const frame = outputFrame(format, margin, options.resolution);
@@ -164,7 +164,7 @@ export async function renderFinishedMp4(match: VideoScore, roster: Roster, label
         processedHeight: frame.height,
         process: sample => {
           const index = scoreIndexAtTime(match, Math.round(sample.timestamp * 1000) + range.startMs + offsetMs);
-          if (index !== drawn) drawBoard(board, scoreAt(match, drawn = index).state, roster, labels, style);
+          if (index !== drawn) drawBoard(board, scoreAt(match, drawn = index).state, roster, match.matchFormat, style);
           ctx.fillStyle = 'black';
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           sample.drawWithFit(ctx, { fit: framing });

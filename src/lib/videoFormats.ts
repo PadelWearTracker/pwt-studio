@@ -14,10 +14,12 @@ export type Framing = 'contain' | 'cover';
 export const edgeMargins = { small: 12, medium: 24, large: 48 } as const;
 export type EdgeMargin = keyof typeof edgeMargins;
 
+export const panelWidth = 516;
+
 /** Where the scoreboard sits. In a vertical video it stays against the area the apps leave visible. */
 export function boardPlace(format: VideoFormat, margin: EdgeMargin = 'medium') {
-  if (format === 'vertical') return { x: 65, y: 270, width: 600 };
-  return { x: edgeMargins[margin], y: edgeMargins[margin], width: 480 };
+  if (format === 'vertical') return { x: 65, y: 270, width: panelWidth };
+  return { x: edgeMargins[margin], y: edgeMargins[margin], width: Math.round(panelWidth * .8) };
 }
 
 /** Longer finished videos require a streaming destination. */

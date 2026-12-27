@@ -4,7 +4,7 @@ import { message, type Language } from '../data/messages';
 import { boardPresets, defaultBoardStyle } from '../lib/boardColors';
 import { durationText } from '../lib/videoScore';
 import { defaultNameFormat, nameFormats, overlayName } from '../lib/playerNames';
-import { boardPlace, maxBufferedMs, maxFinishedMs, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
+import { panelWidth, boardPlace, maxBufferedMs, maxFinishedMs, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
 
 interface Props { language: Language; exampleHref?: string }
 const { language, exampleHref } = Astro.props;
@@ -40,6 +40,9 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
 ---
 <section class="shell studio" id="score-studio"
   data-star={message(language, 'studio.star')} data-golden={message(language, 'studio.golden')}
+  data-break-point={message(language, 'studio.breakPoint')}
+  data-set-point={message(language, 'studio.setPoint')}
+  data-match-point={message(language, 'studio.matchPoint')}
   data-serving={message(language, 'studio.serving')}
   data-invalid={message(language, 'studio.invalidFile')}
   data-unsupported={message(language, 'studio.unsupportedBrowser')}
@@ -111,7 +114,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
       </div>
       <figure id="score-example">
         <div class="example" style={frameStyle('landscape')} aria-hidden="true">
-          <canvas width="600" height="100"></canvas>
+          <canvas width={panelWidth * 2} height="200"></canvas>
         </div>
         <figcaption>{message(language, 'studio.youtubePreview')} · 16:9
           <button type="button" class="text-link" data-zoom><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v6M7 10h6"/></svg>{message(language, 'studio.zoom')}</button>
@@ -170,7 +173,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
       <div class="monitor" id="score-monitor">
         <div id="preview" class="preview">
           <video id="clip-video" controls playsinline preload="metadata" hidden></video>
-          <canvas id="score-board" width="600" height="100" aria-hidden="true"></canvas>
+          <canvas id="score-board" width={panelWidth * 2} height="200" aria-hidden="true"></canvas>
         </div>
         <output id="score-description" class="sr-only"></output>
         <div class="monitor-head"><label id="match-position" for="playhead">{message(language, 'studio.matchPosition')}</label>
@@ -201,19 +204,6 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
               <path d={layout === 'team' ? 'M2 5h16M2 13h16' : 'M2 2h16M2 6h11M2 12h16M2 16h11'} />
             </svg>
             {message(language, `studio.layout.${layout}`)}
-          </label>)}</div>
-        </fieldset>
-        <fieldset class="board-layout">
-          <legend>{message(language, 'studio.marker')}</legend>
-          <div>{(['motion', 'dot'] as const).map(marker => <label>
-            <input type="radio" name="service-marker" value={marker} checked={marker === 'motion'} />
-            <svg class="marker" viewBox="0 0 27 20" aria-hidden="true">
-              {marker === 'motion' ? <>
-                <circle cx="18" cy="10" r="7.2" />
-                <path d="M1 9.5 9 8.6V11L1 10.5Z M5 5 10 4V6.6L5 6Z M5 14 10 13.4V16L5 15Z" />
-              </> : <circle cx="13.5" cy="10" r="4.6" />}
-            </svg>
-            {message(language, `studio.marker.${marker}`)}
           </label>)}</div>
         </fieldset>
         <label class="show-flags"><input type="checkbox" id="show-flags" checked />{message(language, 'studio.showFlags')}</label>
@@ -361,7 +351,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
         <div id="placement">
           <h3>{message(language, 'studio.placement')}</h3>
           <div class="guides">{formats.map(format => <figure>
-            <div class="guide" style={frameStyle(format.id)} aria-hidden="true"><span class="covered"></span><canvas width="300" height="50"></canvas></div>
+            <div class="guide" style={frameStyle(format.id)} aria-hidden="true"><span class="covered"></span><canvas width={panelWidth / 2} height="50"></canvas></div>
             <figcaption>{format.label}</figcaption>
           </figure>)}</div>
           <p class="hint">{message(language, 'studio.placementHint')}</p>
@@ -371,7 +361,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   </div>
   <dialog id="magnifier" aria-label={message(language, 'studio.zoom')}>
     <button type="button" class="text-link" id="close-magnifier" aria-label={message(language, 'studio.close')}>×</button>
-    <canvas width="600" height="100"></canvas>
+    <canvas width={panelWidth * 2} height="200"></canvas>
   </dialog>
 </section>
 <script>
@@ -528,7 +518,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .monitor-head { margin-top: .45rem; font-size: .94rem; }
   .monitor .scrubber { margin-top: 0; }
   .preview:not(.framed) { display: grid; place-items: center; aspect-ratio: 16/9; padding: 6%; border-radius: .8rem; background: #e1eee5; }
-  .preview:not(.framed) canvas { box-shadow: 0 6px 20px #08382120; }
+  .preview:not(.framed) canvas { filter: drop-shadow(0 6px 10px #08382120); }
   .preview.framed { border-radius: .8rem; }
   #board-style { padding-left: 3.8rem; }
   #style-sample { position: absolute; left: .7rem; bottom: 14px; width: 2.45rem; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px #0002; pointer-events: none; }
@@ -539,7 +529,6 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
     text-align: center; overflow-wrap: anywhere; font-size: .88rem; line-height: 1.15; cursor: pointer; color: var(--muted); border-radius: .45rem; }
   .board-layout input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
   .board-layout svg { flex: none; width: 1.15rem; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-  .board-layout .marker { width: 1.6rem; fill: #a06d10; stroke: none; }
   .board-layout label:has(:checked) { color: var(--ink); background: white; box-shadow: 0 1px 3px #0002; }
   .board-layout label:focus-within { outline: 2px solid var(--ink); }
   .studio .show-flags { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: .94rem; margin-bottom: .5rem; }

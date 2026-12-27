@@ -20,11 +20,13 @@ For a match with completed sets, open **Recaps** to save each 16:9 insert as a 4
 
 The score file may include booking details and assigned player levels from Playtomic or Pista. Review it before sharing. Studio keeps those details off the video.
 
-Choose **Ivory & champagne** (the default), **Carbon** or **PWT**, or adjust the colors yourself. **By team** puts partners on the same line and exports a 1200 × 200 overlay. **By player** gives each name its own line and exports at 1200 × 360. Hide the flags without clearing your selections. Partners from the same country share a flag in the team layout.
+Choose **Ivory & champagne** (the default), **Carbon** or **PWT**, or adjust the colors yourself. **By team** puts partners on the same line and exports a 1032 × 200 overlay. **By player** gives each name its own line and exports at 1032 × 360. Hide the flags without clearing your selections. Partners from the same country share a flag in the team layout.
 
-Studio remembers the watch wearer's name and flag, the name format, layout, service indicator, flag visibility and colors locally. The fictional example leaves your saved player details alone.
+Studio remembers the watch wearer's name and flag, the name format, layout, flag visibility and colors locally. The fictional example leaves your saved player details alone.
 
-Under Star Point rules the scoreboard shows AD1, AD2 and SP. The server’s name appears in gold on all three themes, followed by a **Moving ball** (the default) or a **Gold dot**. If only the team is known, the indicator sits beside the pair. The service order comes from the score file when available. For an older export, select the opening team and any known first servers for each set in Studio.
+The server’s name appears in gold on all three themes, with the gold PWT logo just before the score. If only the team is known, a bracket and logo mark the pair. The logo disappears when service is unknown or the match is over. For older score files, select the opening team and any known first servers for each set in Studio.
+
+A small tab below the score announces Star Point, Golden Point, break point, set point or match point in English. A match or set point takes priority. Both point cells show SP or GP for a deciding point. Under Star Point rules the first two advantages read AD1 and AD2. Tie-breaks use numeric scores. In a finished video the court stays visible beside the tab. In the fixed-size, opaque **Scoreboard only** MP4 the tab fits inside the bottom of the overlay.
 
 ## Get a score file
 

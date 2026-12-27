@@ -11,6 +11,7 @@ export function exampleMatch(): VideoScore {
     ['A', board(1, 1, 4)], ['B', board(1, 2, 4)], ['B', board(1, 3, 4)],
   ] as const;
   return {
+    matchFormat: 'BEST_OF_THREE_TIEBREAK',
     initial: board(2, 3), durationMs: 180_000, ruleChanges: [],
     serviceOrders: [{ set: 2, firstTeam: 'B', firstA: 2, firstB: 1 }],
     points: rallies.map(([winner, scoreAfter], i) => ({

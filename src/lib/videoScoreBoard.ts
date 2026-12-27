@@ -2,11 +2,11 @@ import brandLogo from '../assets/padelwear-tracker-logo.svg?raw';
 import brandIcon from '../assets/padelwear-tracker-icon.svg?raw';
 import { boardPalette, defaultBoardStyle, mix, type BoardStyle } from './boardColors';
 import { flagColumns, flagHeight, flagWidth } from './flags';
-import { nextServer, pointLabel, type Board, type ServiceOrder } from './videoScore';
+import { panelWidth } from './videoFormats';
+import { nextServer, pointLabel, scoreMoment, type Board, type ServiceOrder } from './videoScore';
 
-export const panelWidth = 600;
 export const panelHeight = (style: BoardStyle) => style.layout === 'player' ? 180 : 100;
-const emblemWidth = 84, pointsWidth = 68, setWidth = 42;
+const pointsWidth = 68, setWidth = 42;
 
 // Both canonical paths are bundled so the first frame and offline exports have them.
 function artwork(svg: string) {
@@ -38,7 +38,11 @@ function fitName(ctx: CanvasRenderingContext2D, name: string, width: number) {
   return prefix.trimEnd() + '…';
 }
 
-export interface BoardLabels { tieBreak: string; star: string; golden: string }
+// International on-air terms. The editor and accessible description use local translations.
+const captions = {
+  star: 'STAR POINT', golden: 'GOLDEN POINT', breakPoint: 'BREAK POINT',
+  setPoint: 'SET POINT', matchPoint: 'MATCH POINT',
+};
 export interface Roster {
   teams: { label: string; players: { name: string; flag: number; boardName?: string }[] }[];
   atlas: HTMLImageElement;
@@ -55,34 +59,13 @@ function flagAt(ctx: CanvasRenderingContext2D, atlas: HTMLImageElement, index: n
   ctx.restore();
 }
 
-function serviceMarker(ctx: CanvasRenderingContext2D, x: number, y: number, motion: boolean,
-  { serverInk, ballInk, panel }: ReturnType<typeof boardPalette>) {
-  ctx.save();
-  ctx.translate(x, motion ? y - .5 : y);
-  if (motion) {
-    ctx.fillStyle = ballInk;
-    for (const [dy, tail] of [[-4.6, -12.7], [0, -16.2], [4.6, -12.7]]) {
-      ctx.beginPath(); ctx.moveTo(0, dy - 1.6);
-      ctx.lineTo(tail, dy - .5); ctx.lineTo(tail, dy + .5);
-      ctx.lineTo(0, dy + 1.6); ctx.fill();
-    }
-    // Leave a narrow gap between the trails and the ball.
-    ctx.fillStyle = panel;
-    ctx.beginPath(); ctx.arc(0, 0, 8.9, 0, 2 * Math.PI); ctx.fill();
-  }
-  ctx.fillStyle = motion ? ballInk : serverInk;
-  ctx.beginPath(); ctx.arc(0, 0, motion ? 7.2 : 4.6, 0, 2 * Math.PI); ctx.fill();
-  ctx.restore();
-}
-
-function drawTeams(ctx: CanvasRenderingContext2D, roster: Roster, state: Board, style: BoardStyle,
-  colors: ReturnType<typeof boardPalette>, right: number, top: number, rowHeight: number) {
+function drawTeams(ctx: CanvasRenderingContext2D, roster: Roster, server: ReturnType<typeof nextServer>, style: BoardStyle,
+  colors: ReturnType<typeof boardPalette>, right: number, rowHeight: number) {
   const { ink, serverInk } = colors;
-  const left = emblemWidth + 12, end = right - 12;
-  const server = nextServer(state, roster.orders);
-  const motion = style.marker !== 'dot';
-  const flagGap = 31, markerGap = motion ? 33 : 20;
-  const bracket = end - (motion ? 26 : 17);
+  const left = 12, end = right - 12;
+  const logoHeight = 28, logoX = end - logoHeight * emblem.ratio;
+  const bracket = end - 30;
+  const flagGap = 31;
   const split = style.layout === 'player';
   const showFlags = style.showFlags !== false;
   const alignFlags = split && showFlags && roster.teams.some(team => team.players.some(p => p.flag >= 0));
@@ -91,7 +74,7 @@ function drawTeams(ctx: CanvasRenderingContext2D, roster: Roster, state: Board, 
   ctx.font = split ? '700 25px Arial, sans-serif' : '700 24px Arial, sans-serif';
   const gap = ctx.measureText(separator).width;
   roster.teams.forEach(({ players }, row) => {
-    const center = top + (row + .5) * rowHeight;
+    const center = (row + .5) * rowHeight;
     const serving = server?.team === row;
     const pairOnly = serving && server.player === undefined;
     // Unnamed slots must remain distinct even when the localized placeholders are long.
@@ -99,9 +82,9 @@ function drawTeams(ctx: CanvasRenderingContext2D, roster: Roster, state: Board, 
     const flags = players.map(p => showFlags ? p.flag : -1);
     // In a single row a shared country needs only one flag.
     if (!split && flags[0] === flags[1]) flags[1] = -1;
-    const reserve = pairOnly ? end - bracket + 15 : serving ? markerGap : 0;
+    const nameEnd = pairOnly ? bracket - 15 : serving ? logoX - 10 : end;
     const flagCount = split ? Number(alignFlags) : flags.filter(f => f >= 0).length;
-    const space = end - left - reserve - (split ? 0 : gap) - flagCount * flagGap;
+    const space = nameEnd - left - (split ? 0 : gap) - flagCount * flagGap;
     let x = left;
     names.forEach((name, player) => {
       const current = serving && server.player === player;
@@ -119,56 +102,46 @@ function drawTeams(ctx: CanvasRenderingContext2D, roster: Roster, state: Board, 
       ctx.fillStyle = current ? serverInk : ink;
       ctx.fillText(text, x, y, limit);
       x += Math.min(limit, ctx.measureText(text).width);
-      if (current) {
-        serviceMarker(ctx, x + (motion ? 22.5 : 12), y, motion, colors);
-        x += markerGap;
-      }
+      if (current) emblem.draw(ctx, logoX, y - logoHeight / 2, logoHeight, colors.logoInk);
     });
     if (pairOnly) {
       ctx.strokeStyle = ink; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(bracket - 4, center - 15); ctx.lineTo(bracket, center - 15);
       ctx.lineTo(bracket, center + 15); ctx.lineTo(bracket - 4, center + 15); ctx.stroke();
-      serviceMarker(ctx, end - 3, center, motion, colors);
+      emblem.draw(ctx, logoX, center - logoHeight / 2, logoHeight, colors.logoInk);
     }
   });
 }
 
 export function drawBoard(
-  canvas: HTMLCanvasElement, state: Board, roster: Roster, labels: BoardLabels, style: BoardStyle = defaultBoardStyle,
+  canvas: HTMLCanvasElement, state: Board, roster: Roster, matchFormat: string | undefined,
+  style: BoardStyle = defaultBoardStyle, opaque = false,
 ) {
-  const height = panelHeight(style);
-  const pixels = Math.round(canvas.width * height / panelWidth);
+  const server = nextServer(state, roster.orders);
+  const moment = scoreMoment(state, matchFormat, server?.team);
+  // A finished clip can show the court around the tab. A standalone AVC frame
+  // is opaque and fixed-size, so fit its tab inside the bottom of the rectangle.
+  const tabHeight = moment ? (opaque ? 26 : 34) : 0;
+  const height = panelHeight(style) - (opaque ? tabHeight : 0);
+  const total = height + tabHeight;
+  const pixels = Math.round(canvas.width * total / panelWidth);
   if (canvas.height !== pixels) canvas.height = pixels;
-  const ctx = canvas.getContext('2d', { alpha: false });
+  const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas');
-  ctx.setTransform(canvas.width / panelWidth, 0, 0, canvas.height / height, 0, 0);
+  ctx.setTransform(canvas.width / panelWidth, 0, 0, canvas.height / total, 0, 0);
   ctx.textBaseline = 'middle';
   const colors = boardPalette(style);
-  const { panel, ink, sets, active, points, pointsInk } = colors;
+  const { panel, sets, active, points, pointsInk } = colors;
   const live = state.points !== null;
-  const special = state.tieBreak ? labels.tieBreak : state.pointKind === 'SP' ? labels.star :
-    state.pointKind === 'GP' ? labels.golden : undefined;
-  const top = live && special ? 26 : 0;
-  const rowHeight = (height - top) / 2;
-  const middle = top + rowHeight;
+  const rowHeight = height / 2;
   const pointsLeft = live ? panelWidth - pointsWidth : panelWidth;
   const setsLeft = pointsLeft - state.sets.length * setWidth;
 
   ctx.fillStyle = panel;
   ctx.fillRect(0, 0, panelWidth, height);
-  ctx.fillStyle = colors.emblem;
-  ctx.fillRect(0, 0, emblemWidth, height);
-  const iconHeight = 56;
-  emblem.draw(ctx, (emblemWidth - iconHeight * emblem.ratio) / 2, (height - iconHeight) / 2, iconHeight, colors.emblemInk);
   ctx.fillStyle = colors.divider;
-  ctx.fillRect(emblemWidth, middle - 1, setsLeft - emblemWidth, 2);
-  if (colors.emblem === panel) ctx.fillRect(emblemWidth - 2, 20, 2, height - 40);
-  if (top && special) {
-    ctx.textAlign = 'left'; ctx.font = '700 19px Arial, sans-serif';
-    ctx.fillStyle = ink;
-    ctx.fillText(special, emblemWidth + 14, top / 2, setsLeft - emblemWidth - 28);
-  }
-  drawTeams(ctx, roster, state, style, colors, setsLeft, top, rowHeight);
+  ctx.fillRect(0, rowHeight - 1, setsLeft, 2);
+  drawTeams(ctx, roster, server, style, colors, setsLeft, rowHeight);
 
   ctx.textAlign = 'center';
   state.sets.forEach((games, index) => {
@@ -180,14 +153,10 @@ export function drawBoard(
     ctx.fillStyle = bg;
     ctx.fillRect(left, 0, setWidth, height);
     ctx.fillStyle = mix(bg, fg, .23);
-    ctx.fillRect(left + 4, middle - 1, setWidth - 8, 2);
+    ctx.fillRect(left + 4, rowHeight - 1, setWidth - 8, 2);
     ctx.fillStyle = fg;
-    if (top) {
-      ctx.font = '700 18px Arial, sans-serif';
-      ctx.fillText(`S${index + 1}`, x, top / 2);
-    }
     ctx.font = current ? '700 32px Arial, sans-serif' : '500 29px Arial, sans-serif';
-    games.forEach((value, row) => ctx.fillText(String(value), x, top + (row + .5) * rowHeight, setWidth - 8));
+    games.forEach((value, row) => ctx.fillText(String(value), x, (row + .5) * rowHeight, setWidth - 8));
   });
 
   if (!live) return;
@@ -195,16 +164,35 @@ export function drawBoard(
   ctx.fillStyle = points;
   ctx.fillRect(pointsLeft, 0, pointsWidth, height);
   ctx.fillStyle = colors.pointsDivider;
-  ctx.fillRect(pointsLeft, middle - 1, pointsWidth, 2);
+  ctx.fillRect(pointsLeft, rowHeight - 1, pointsWidth, 2);
   ctx.fillStyle = pointsInk;
-  if (top) {
-    ctx.font = '700 18px Arial, sans-serif';
-    ctx.fillText(state.tieBreak ? 'TB' : state.pointKind!, pointsX, top / 2);
-  }
   roster.teams.forEach((_, row) => {
     const value = pointLabel(state, row);
-    const size = value.startsWith('AD') ? 24 : Math.min(rowHeight - 8, 38);
+    const size = value.startsWith('AD') ? 24 : Math.min(rowHeight - 5, state.decidingPoint ? 32 : 38);
     ctx.font = '700 ' + size + 'px Arial, sans-serif';
-    ctx.fillText(value, pointsX, top + (row + .5) * rowHeight, pointsWidth - 14);
+    ctx.fillText(value, pointsX, (row + .5) * rowHeight, pointsWidth - 14);
   });
+
+  if (moment) {
+    const text = captions[moment];
+    ctx.save();
+    ctx.font = opaque ? '700 18px Arial, sans-serif' : '700 21px Arial, sans-serif';
+    ctx.letterSpacing = '1px';
+    const width = Math.ceil(ctx.measureText(text).width) + (opaque ? 36 : 48);
+    if (opaque) {
+      ctx.fillStyle = sets;
+      ctx.fillRect(0, height, panelWidth, tabHeight);
+    } else {
+      ctx.clearRect(0, height, panelWidth, tabHeight);
+    }
+    ctx.fillStyle = colors.tab;
+    ctx.beginPath();
+    ctx.roundRect(0, height, width, tabHeight, opaque ? 0 : [0, 0, 5, 5]);
+    ctx.fill();
+    ctx.fillStyle = mix(colors.tab, colors.tabInk, .23);
+    ctx.fillRect(0, height, width, 1);
+    ctx.fillStyle = colors.tabInk;
+    ctx.fillText(text, width / 2, height + tabHeight / 2 + 1);
+    ctx.restore();
+  }
 }
