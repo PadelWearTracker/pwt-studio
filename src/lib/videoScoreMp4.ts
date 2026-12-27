@@ -8,16 +8,16 @@ import { scoreAt, scoreIndexAtTime, type ClipRange, type VideoScore } from './vi
 import { drawBoard, panelHeight, panelWidth, type BoardLabels, type Roster } from './videoScoreBoard';
 
 // Twice the drawing size stays sharp over 4K footage.
-const width = panelWidth * 2, height = panelHeight * 2;
+const width = panelWidth * 2;
 const frameRate = 30;
 // H.264 Constrained Baseline has no B-frames. Any prefix of a group starting with a key frame
 // can be played on its own, including when the next score interrupts the group.
-const config: VideoEncoderConfig = {
-  codec: 'avc1.42401f', width, height, framerate: frameRate, bitrate: 2_000_000, latencyMode: 'quality',
-};
+const config = (style: BoardStyle): VideoEncoderConfig => ({
+  codec: 'avc1.42401f', width, height: panelHeight(style) * 2, framerate: frameRate, bitrate: 2_000_000, latencyMode: 'quality',
+});
 
-export async function canEncodeScoreMp4() {
-  try { return !!(await VideoEncoder.isConfigSupported(config)).supported; }
+export async function canEncodeScoreMp4(style: BoardStyle) {
+  try { return !!(await VideoEncoder.isConfigSupported(config(style))).supported; }
   catch { return false; }
 }
 
@@ -49,10 +49,11 @@ export async function renderScoreMp4(
   match: VideoScore, roster: Roster, labels: BoardLabels,
   { range, style, signal, onProgress }: ScoreboardExport,
 ) {
-  if (!await canEncodeScoreMp4()) throw new Error('unsupported-avc');
+  if (!await canEncodeScoreMp4(style)) throw new Error('unsupported-avc');
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
+  const settings = config(style);
+  canvas.width = settings.width;
+  canvas.height = settings.height;
   const target = new BufferTarget();
   const output = new Output({ target, format: new Mp4OutputFormat({ fastStart: 'in-memory' }) });
   const source = new EncodedVideoPacketSource('avc');
@@ -65,7 +66,7 @@ export async function renderScoreMp4(
   });
   try {
     await output.start();
-    encoder.configure(config);
+    encoder.configure(settings);
     const { startMs, endMs } = range;
     // Editors can skip minutes-long still frames. Round absolute boundaries on one
     // 30 fps clock so rounding individual rallies never shifts the rest of the match.
@@ -130,7 +131,6 @@ export async function renderFinishedMp4(match: VideoScore, roster: Roster, label
   if (!ctx) throw new Error('canvas');
   const board = document.createElement('canvas');
   board.width = place.width;
-  board.height = place.width * panelHeight / panelWidth;
   let drawn: number | undefined;
 
   const input = new Input({ formats: ALL_FORMATS, source: new BlobSource(clip) });

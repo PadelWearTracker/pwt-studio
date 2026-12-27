@@ -30,8 +30,8 @@ function saveRecorder(name: string, flag: string) {
 }
 
 export const examplePlayers = [
-  ['Inès Martin-Lefèvre', 'FR'], ['Lucía Fernández Ruiz', 'ES'],
-  ['Tiago Monteiro Silva', 'PT'], ['Alba Rossi', 'IT'],
+  ['Inès Martin', 'FR'], ['Lucía Vega', 'ES'],
+  ['Tiago Costa', 'PT'], ['Alba Rossi', 'IT'],
 ];
 
 export function setupPlayers(root: HTMLElement, language: string, changed: () => void) {
@@ -119,7 +119,7 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
   formats.forEach(option => option.addEventListener('change', update));
 
   return {
-    atlas, controls: [...names, ...flags, ...orders.flat(), ...formats],
+    atlas, displayName, controls: [...names, ...flags, ...orders.flat(), ...formats],
     get roster() { return roster; },
     reset(match: VideoScore, isDemo: boolean) {
       demo = isDemo;

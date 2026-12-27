@@ -1,7 +1,7 @@
 ---
 import flagAtlas from '../assets/flags.webp?url';
 import { message, type Language } from '../data/messages';
-import { defaultBoardStyle } from '../lib/boardColors';
+import { boardPresets, defaultBoardStyle } from '../lib/boardColors';
 import { durationText } from '../lib/videoScore';
 import { defaultNameFormat, nameFormats, overlayName } from '../lib/playerNames';
 import { boardPlace, maxBufferedMs, maxFinishedMs, videoFormats, type EdgeMargin, type VideoFormat } from '../lib/videoFormats';
@@ -22,7 +22,6 @@ const margins: { id: EdgeMargin; label: string }[] = [
   { id: 'large', label: message(language, 'studio.edgeLarge') },
 ];
 const { panel, points } = defaultBoardStyle;
-const presets = [defaultBoardStyle, { panel: '#112b53', points: '#79e1e5' }, { panel: '#292838', points: '#efed73' }, { panel: '#722844', points: '#ffe2cf' }];
 const sections = ['board', 'sync', 'trim', 'export', 'recaps'] as const;
 const slots = [['studio.recorder', 'studio.partner'], ['studio.opponentLeft', 'studio.opponentRight']] as const;
 // Flags without an ISO country code, so the browser cannot name them.
@@ -61,7 +60,6 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   data-winners={message(language, 'studio.winners')}
   data-errors={message(language, 'studio.errors')}
   data-booking={message(language, 'studio.booking')}
-  data-short-points={message(language, 'studio.shortPoints')}
   data-finished-ready={message(language, 'studio.finishedReady')}
   data-clip-unsupported={message(language, 'studio.clipUnsupported')}
   data-cancel={message(language, 'studio.cancel')}
@@ -113,7 +111,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
       </div>
       <figure id="score-example">
         <div class="example" style={frameStyle('landscape')} aria-hidden="true">
-          <canvas width="600" height="180"></canvas>
+          <canvas width="600" height="100"></canvas>
         </div>
         <figcaption>{message(language, 'studio.youtubePreview')} · 16:9
           <button type="button" class="text-link" data-zoom><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6M10 7v6M7 10h6"/></svg>{message(language, 'studio.zoom')}</button>
@@ -172,7 +170,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
       <div class="monitor" id="score-monitor">
         <div id="preview" class="preview">
           <video id="clip-video" controls playsinline preload="metadata" hidden></video>
-          <canvas id="score-board" width="600" height="180" aria-hidden="true"></canvas>
+          <canvas id="score-board" width="600" height="100" aria-hidden="true"></canvas>
         </div>
         <output id="score-description" class="sr-only"></output>
         <div class="monitor-head"><label id="match-position" for="playhead">{message(language, 'studio.matchPosition')}</label>
@@ -188,6 +186,37 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
       </div>
       <section class="step" id="panel-board" aria-labelledby="tab-board">
         <h2>{message(language, 'studio.customize')}</h2>
+        <label class="select-field">{message(language, 'studio.style')}
+          <span id="style-sample" aria-hidden="true"></span>
+          <select id="board-style">
+            {boardPresets.map(style => <option value={style.id}>{message(language, `studio.style.${style.id}`)}</option>)}
+            <option value="custom" disabled hidden>{message(language, 'studio.customStyle')}</option>
+          </select>
+        </label>
+        <fieldset class="board-layout">
+          <legend>{message(language, 'studio.layout')}</legend>
+          <div>{(['team', 'player'] as const).map(layout => <label>
+            <input type="radio" name="board-layout" value={layout} checked={layout === 'team'} />
+            <svg viewBox="0 0 20 18" aria-hidden="true">
+              <path d={layout === 'team' ? 'M2 5h16M2 13h16' : 'M2 2h16M2 6h11M2 12h16M2 16h11'} />
+            </svg>
+            {message(language, `studio.layout.${layout}`)}
+          </label>)}</div>
+        </fieldset>
+        <fieldset class="board-layout">
+          <legend>{message(language, 'studio.marker')}</legend>
+          <div>{(['motion', 'dot'] as const).map(marker => <label>
+            <input type="radio" name="service-marker" value={marker} checked={marker === 'motion'} />
+            <svg class="marker" viewBox="0 0 27 20" aria-hidden="true">
+              {marker === 'motion' ? <>
+                <circle cx="18" cy="10" r="7.2" />
+                <path d="M1 9.5 9 8.6V11L1 10.5Z M5 5 10 4V6.6L5 6Z M5 14 10 13.4V16L5 15Z" />
+              </> : <circle cx="13.5" cy="10" r="4.6" />}
+            </svg>
+            {message(language, `studio.marker.${marker}`)}
+          </label>)}</div>
+        </fieldset>
+        <label class="show-flags"><input type="checkbox" id="show-flags" checked />{message(language, 'studio.showFlags')}</label>
         <img id="flag-atlas" src={flagAtlas} alt="" hidden data-suggested={message(language, 'studio.suggestedFlags')}
           data-all={message(language, 'studio.allFlags')} data-names={JSON.stringify(flagNames)} />
         <div class="names">{teams.map((team, index) => <fieldset class="team" data-team-label={team.name}>
@@ -225,11 +254,6 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
             </label>)}
           </fieldset>)}
         </details>
-        <div class="presets">
-          {presets.map((preset, i) => <button type="button" aria-label={message(language, 'studio.palette', String(i+1))} data-panel={preset.panel} data-points={preset.points}>
-            <span style={`background: linear-gradient(90deg, ${preset.panel} 70%, ${preset.points} 70%)`}></span>
-          </button>)}
-        </div>
         <div class="colors">
           <label><input id="panel-color" type="color" value={panel} />{message(language, 'studio.boardColor')}</label>
           <label><input id="points-color" type="color" value={points} />{message(language, 'studio.pointsColor')}</label>
@@ -337,7 +361,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
         <div id="placement">
           <h3>{message(language, 'studio.placement')}</h3>
           <div class="guides">{formats.map(format => <figure>
-            <div class="guide" style={frameStyle(format.id)} aria-hidden="true"><span class="covered"></span><canvas width="300" height="90"></canvas></div>
+            <div class="guide" style={frameStyle(format.id)} aria-hidden="true"><span class="covered"></span><canvas width="300" height="50"></canvas></div>
             <figcaption>{format.label}</figcaption>
           </figure>)}</div>
           <p class="hint">{message(language, 'studio.placementHint')}</p>
@@ -347,7 +371,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   </div>
   <dialog id="magnifier" aria-label={message(language, 'studio.zoom')}>
     <button type="button" class="text-link" id="close-magnifier" aria-label={message(language, 'studio.close')}>×</button>
-    <canvas width="600" height="180"></canvas>
+    <canvas width="600" height="100"></canvas>
   </dialog>
 </section>
 <script>
@@ -387,9 +411,9 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .select-field select { align-self: end; }
   .select-field::after { content: ''; position: absolute; right: .85rem; bottom: 20px; width: .45rem; height: .45rem;
     border: solid #122e2a; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
-  .flag-icon { position: absolute; left: .55rem; top: 50%; transform: translateY(-50%); width: 1.1rem; height: 1.1rem; border-radius: 50%; pointer-events: none; }
+  .flag-icon { position: absolute; left: .55rem; top: 50%; transform: translateY(-50%); width: 1.25rem; height: .9375rem; border-radius: 2px; pointer-events: none; }
   .has-flag .flag-icon { box-shadow: inset 0 0 0 1px #12302a40; }
-  .flag-picker.has-flag select { padding-left: 2.05rem; }
+  .flag-picker.has-flag select { padding-left: 2.25rem; }
   .flag-picker:not(.has-flag) select { color: var(--muted, #526458); }
   .service-settings { margin-bottom: 1rem; }
   .service-settings summary { cursor: pointer; font-weight: 600; }
@@ -506,10 +530,22 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .preview:not(.framed) { display: grid; place-items: center; aspect-ratio: 16/9; padding: 6%; border-radius: .8rem; background: #e1eee5; }
   .preview:not(.framed) canvas { box-shadow: 0 6px 20px #08382120; }
   .preview.framed { border-radius: .8rem; }
-  .presets { display: flex; gap: .35rem; margin-block: .75rem; }
-  .presets button { border: 1px solid #c3d0ca; background: white; padding: 5px; width: 64px; height: 44px; border-radius: .6rem; }
-  .presets button[aria-pressed=true] { outline: 2px solid #146547; outline-offset: -2px; }
-  .presets span { display: block; height: 100%; border-radius: .35rem; }
+  #board-style { padding-left: 3.8rem; }
+  #style-sample { position: absolute; left: .7rem; bottom: 14px; width: 2.45rem; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1px #0002; pointer-events: none; }
+  .board-layout { border: 0; min-width: 0; margin: 1rem 0 0; padding: 0; }
+  .board-layout legend { padding: 0; margin-bottom: .45rem; font-weight: 600; }
+  .board-layout > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem; padding: .25rem; border-radius: .65rem; background: #edf0ef; }
+  .board-layout label { position: relative; display: flex; align-items: center; justify-content: center; min-height: 44px; padding: .3rem;
+    text-align: center; overflow-wrap: anywhere; font-size: .88rem; line-height: 1.15; cursor: pointer; color: var(--muted); border-radius: .45rem; }
+  .board-layout input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .board-layout svg { flex: none; width: 1.15rem; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .board-layout .marker { width: 1.6rem; fill: #a06d10; stroke: none; }
+  .board-layout label:has(:checked) { color: var(--ink); background: white; box-shadow: 0 1px 3px #0002; }
+  .board-layout label:focus-within { outline: 2px solid var(--ink); }
+  .studio .show-flags { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: .94rem; margin-bottom: .5rem; }
+  .show-flags input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--ink); }
+  #panel-board:has(#show-flags:not(:checked)) .flag-picker { display: none; }
+  #panel-board:has(#show-flags:not(:checked)) .player { grid-template-columns: minmax(0, 1fr); }
   .times { display: grid; grid-template-columns: 1fr auto; gap: .45rem; font-variant-numeric: tabular-nums; margin-block: 1rem; }
   .studio .step > h2 { margin-bottom: .8rem; }
   .step .advance { margin-top: .85rem; width: 100%; }

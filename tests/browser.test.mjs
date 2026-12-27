@@ -78,7 +78,7 @@ test('name formats appear after a successful import and reach the export', async
   await page.goto(home + 'fr/studio/');
   const format = value => page.locator(`input[name="name-format"][value="${value}"]`);
   const drew = (width, name) => page.waitForFunction(([w, n]) => window.drawnNames.some(([pw, pn]) => pw === w && pn === n), [width, name]);
-  await drew(600, 'L. Fernández Ruiz');
+  await drew(600, 'L. VEGA');
   const example = page.locator('#score-example');
   const choices = page.locator('#name-format');
   assert.equal(await example.isVisible(), true);
@@ -88,16 +88,25 @@ test('name formats appear after a successful import and reach the export', async
   assert.equal(await example.isVisible(), false);
   assert.equal(await format('given').isChecked(), true);
   const player = page.locator('.player-name').first();
+  await page.check('[name=board-layout][value=player]');
+  await player.fill('Lucía Fernández Ruiz');
+  await drew(600, 'L. FERNÁNDEZ RUIZ');
   await player.fill('Émilie de Souza');
   await format('family').check();
-  await drew(600, 'Émilie D.');
+  await drew(600, 'ÉMILIE D.');
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
-  await drew(1200, 'Émilie D.');
+  await drew(1200, 'ÉMILIE D.');
+  assert.equal(await page.locator('#download').evaluate(async link => {
+    const video = document.createElement('video');
+    video.src = link.href;
+    await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = reject; });
+    return video.videoHeight;
+  }), 360);
   await page.locator('#tab-board').click();
   await format('full').check();
-  await drew(600, 'Émilie de Souza');
+  await drew(600, 'ÉMILIE DE SOUZA');
   assert.equal(await page.locator('#download').getAttribute('href'), null);
   assert.equal(await player.inputValue(), 'Émilie de Souza');
   await page.locator('#replace-file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
@@ -124,7 +133,7 @@ test('the preview draws score changes, and the download starts at the selected p
     panel: [...canvas.getContext('2d').getImageData(5, 65, 1, 1).data],
     points: [...canvas.getContext('2d').getImageData(595, 65, 1, 1).data],
   }));
-  assert.deepEqual(firstFrame, { width: 600, height: 180, panel: [8, 56, 33, 255], points: [226, 239, 229, 255] });
+  assert.deepEqual(firstFrame, { width: 600, height: 100, panel: [23, 23, 23, 255], points: [230, 204, 152, 255] });
   const pixels = () => board.evaluate(canvas => canvas.toDataURL());
   const initial = await pixels();
   await page.locator('#next-point').click();
@@ -149,7 +158,7 @@ test('the preview draws score changes, and the download starts at the selected p
     assert.ok(video);
     assert.equal(await video.getCodec(), 'avc');
     assert.equal(await video.getDisplayWidth(), 1200);
-    assert.equal(await video.getDisplayHeight(), 360);
+    assert.equal(await video.getDisplayHeight(), 200);
     assert.equal(await input.computeDuration(), 25);
   } finally { input.dispose(); }
 });
@@ -198,9 +207,130 @@ test('a late trim keeps a steady frame rate and each rally on the match clock th
     // The light points panel disappears when scoring ends.
     const [before] = await framePixels(page, [[1190, 130]], 20.9);
     const [end] = await framePixels(page, [[1190, 130]], 20.99);
-    near(before, [226, 239, 229]);
-    near(end, [8, 56, 33]);
+    near(before, [230, 204, 152]);
+    near(end, [51, 51, 51]);
   } finally { input.dispose(); }
+});
+
+test('theme, layout, service indicator and flag visibility are remembered without changing the saved country', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  const style = page.locator('#board-style');
+  const flags = page.locator('#show-flags');
+  const country = page.locator('.player-flag').first();
+  const board = page.locator('#score-board');
+  await board.waitFor();
+  assert.deepEqual(await style.locator('option:enabled').allTextContents(), ['Ivoire & champagne', 'Carbone', 'PWT']);
+  assert.equal(await style.inputValue(), 'ivory');
+  assert.equal(await page.isChecked('[name=board-layout][value=team]'), true);
+  assert.ok(await page.isChecked('[name=service-marker][value=motion]'));
+  await page.check('[name=service-marker][value=dot]');
+  await style.selectOption('pwt');
+  await country.selectOption('CH');
+  await page.check('[name=board-layout][value=player]');
+  assert.equal(await board.getAttribute('height'), '180');
+  const preview = () => board.evaluate(canvas => canvas.toDataURL());
+  const withFlag = await preview();
+  await flags.uncheck();
+  assert.equal(await country.isVisible(), false);
+  assert.notEqual(await preview(), withFlag);
+  await page.reload();
+  await page.locator('#score-file').setInputFiles(fixture);
+  await board.waitFor();
+  assert.equal(await style.inputValue(), 'pwt');
+  assert.ok(await page.isChecked('[name=service-marker][value=dot]'));
+  assert.equal(await flags.isChecked(), false);
+  assert.equal(await board.getAttribute('height'), '180');
+  await flags.check();
+  assert.equal(await country.inputValue(), 'CH');
+  assert.equal(await preview(), withFlag);
+  await page.locator('#reset-colors').click();
+  assert.equal(await style.inputValue(), 'ivory');
+  assert.equal(await board.getAttribute('height'), '180');
+  assert.ok(await page.isChecked('[name=service-marker][value=dot]'));
+});
+
+test('partners from the same country share a flag only when sharing a line', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#try-demo').click();
+  const preview = () => page.locator('#score-board').evaluate(canvas => canvas.toDataURL());
+  const partner = page.locator('.player-flag').nth(1);
+  await partner.selectOption('');
+  const firstFlag = await preview();
+  await partner.selectOption('FR');
+  assert.equal(await preview(), firstFlag);
+  await page.check('[name=board-layout][value=player]');
+  const bothFlags = await preview();
+  await partner.selectOption('');
+  assert.notEqual(await preview(), bothFlags);
+});
+
+test('legacy color preferences keep custom colors and name format', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => localStorage.setItem('pwt-studio.appearance', JSON.stringify({
+    panel: '#112b53', points: '#79e1e5', format: 'full',
+  })));
+  await page.goto(home + 'en/studio/');
+  await page.locator('#try-demo').click();
+  assert.equal(await page.locator('#board-style').inputValue(), 'custom');
+  assert.equal(await page.locator('#panel-color').inputValue(), '#112b53');
+  assert.equal(await page.locator('#points-color').inputValue(), '#79e1e5');
+  assert.ok(await page.isChecked('[name=name-format][value=full]'));
+  assert.ok(await page.isChecked('[name=board-layout][value=team]'));
+  assert.ok(await page.isChecked('[name=service-marker][value=motion]'));
+  assert.ok(await page.isChecked('#show-flags'));
+});
+
+test('only the known server gets gold and a marker, with a separate indicator for team-only service', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('.player-name').nth(0).fill('Martin');
+  await page.locator('.player-name').nth(1).fill('Vega');
+  const board = page.locator('#score-board');
+  const markers = () => board.evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    let gold = 0, ball = 0;
+    const area = ctx.getImageData(84, 0, 490 - 84, canvas.height / 2);
+    for (let i = 0; i < area.data.length; i += 4) {
+      const x = 84 + i / 4 % area.width;
+      const [r, g, b] = area.data.subarray(i, i + 3);
+      if (r === 128 && g === 84 && b === 0) gold = Math.max(gold, x);
+      if (r === 160 && g === 109 && b === 16) ball = Math.max(ball, x);
+    }
+    return { gold, ball };
+  });
+  assert.deepEqual(await markers(), { gold: 0, ball: 0 });
+  await page.locator('.service-settings summary').click();
+  const order = page.locator('.service-set').first().locator('select');
+  await order.first().selectOption('A');
+  const pair = await markers();
+  assert.equal(pair.gold, 0);
+  assert.ok(pair.ball > 450);
+  await page.check('[name=service-marker][value=dot]');
+  const pairDot = await markers();
+  assert.equal(pairDot.ball, 0);
+  assert.ok(pairDot.gold > 450);
+  for (const layout of ['team', 'player']) {
+    await page.check(`[name=board-layout][value=${layout}]`);
+    for (const slot of ['1', '2']) {
+      await order.nth(1).selectOption(slot);
+      await page.check('[name=service-marker][value=motion]');
+      const { gold, ball } = await markers();
+      assert.ok(gold > 100 && ball - gold > 25 && ball - gold < 35);
+      if (layout === 'team') assert.equal(ball < 260, slot === '1');
+      await page.check('[name=service-marker][value=dot]');
+      const dot = await markers();
+      assert.equal(dot.ball, 0);
+      assert.ok(dot.gold - gold > 12 && dot.gold - gold < 22);
+    }
+  }
 });
 
 test('chosen colors reach the preview and the exported scoreboard, and can be reset', async t => {
@@ -280,9 +410,9 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
-  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 120], [18, 120], [496, 120]]);
+  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 60], [18, 60], [496, 60]]);
   near(outside, [0, 0, 0]);
-  near(inside, [8, 56, 33]);
+  near(inside, [23, 23, 23]);
   near(rightOfBoard, [0, 0, 0]);
 
   await page.locator('#tab-sync').click();
@@ -336,12 +466,31 @@ test('player flags and the recorded or manually supplied server reach the MP4 an
   await page.locator('.player-flag').nth(1).selectOption('FR');
   const description = page.locator('#score-description');
   assert.match(await description.textContent(), /Serving · Fernández Ruiz/);
+  const { nameEnd, flagX } = await page.locator('#score-board').evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    ctx.font = '700 24px Arial, sans-serif';
+    const flagX = Math.round(96 + ctx.measureText('A1').width + ctx.measureText(' / ').width);
+    return { flagX, nameEnd: flagX + 31 + ctx.measureText('F. RUIZ').width };
+  });
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state:'visible' });
-  const [ball, flag] = await framePixels(page, [[866,176],[46,175]]);
-  near(ball,[222,245,127]);
-  near(flag,[255,255,255]);
+  const [ball, blue, white, red] = await framePixels(page, [
+    [Math.round((nameEnd + 22.5) * 2), 49], ...[4, 12, 20].map(dx => [(flagX + dx) * 2, 50]),
+  ]);
+  near(ball, [160, 109, 16]);
+  assert.ok(blue[2] > blue[0] + 70 && red[0] > red[1] + 70);
+  near(white, [255, 255, 255]);
+
+  await page.locator('#tab-board').click();
+  await page.check('[name=service-marker][value=dot]');
+  assert.equal(await page.locator('#download').getAttribute('href'), null);
+  await page.locator('#tab-export').click();
+  await page.locator('#generate').click();
+  await page.locator('#download').waitFor();
+  const [dot, empty] = await framePixels(page, [[Math.round((nameEnd + 12) * 2), 50], [Math.round((nameEnd + 23) * 2), 50]]);
+  near(dot, [128, 84, 0]);
+  near(empty, [247, 245, 239]);
 
   await page.locator('#replace-file').setInputFiles(fixture);
   await page.locator('#file-name').filter({ hasText: 'video_score_v1.json' }).waitFor();
@@ -374,7 +523,7 @@ test('the flag list suggests likely countries, names home nations and remembers 
   assert.equal(await flag.nth(1).locator('option[value="GB-SCT"]').last().textContent(), 'Écosse');
   assert.equal(await flag.nth(1).locator('option[value="PC"], option[value="AQ"]').count(), 0);
 
-  // The country name starts after the round flag, whatever the browser does with native lists.
+  // The country name starts after the rectangular flag, whatever the browser does with native lists.
   await flag.nth(0).selectOption('JP');
   const [iconRight, textLeft] = await flag.nth(0).evaluate(select => [
     select.previousElementSibling.getBoundingClientRect().right,
@@ -540,7 +689,7 @@ test('a bad replacement keeps the sync, trim, appearance and ready download', as
   t.after(() => page.close());
   await page.goto(home + 'fr/studio/');
   await page.locator('#try-demo').click();
-  await page.locator('.presets button').nth(1).click();
+  await page.locator('#board-style').selectOption('carbon');
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   const event = page.waitForEvent('download');
@@ -572,7 +721,7 @@ test('a bad replacement keeps the sync, trim, appearance and ready download', as
   await page.reload();
   await page.locator('#score-file').setInputFiles(fixture);
   await page.locator('#score-board').waitFor();
-  assert.equal(await page.locator('#panel-color').inputValue(), '#112b53');
+  assert.equal(await page.locator('#panel-color').inputValue(), '#15181d');
   assert.equal(await page.locator('.player-name').first().inputValue(), '');
 });
 
@@ -587,11 +736,14 @@ test('the loaded editor works offline when the browser blocks saved preferences'
   await page.context().setOffline(true);
   await page.locator('#score-file').setInputFiles(fixture);
   await page.locator('.player-name').first().fill('Camille');
-  await page.locator('.presets button').nth(2).click();
+  await page.locator('#board-style').selectOption('pwt');
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
   assert.match(await page.locator('#download').getAttribute('href'), /^blob:/);
+  const [panel, points] = await framePixels(page, [[180, 50], [1190, 50]]);
+  near(panel, [8, 56, 33]);
+  near(points, [226, 239, 229]);
 });
 
 test('the start actions, magnifier and editor fit all six languages at phone width', async t => {

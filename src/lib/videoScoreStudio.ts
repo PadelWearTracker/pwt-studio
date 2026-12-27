@@ -9,7 +9,6 @@ import {
 import { readScoreLink } from './videoScoreLink';
 import { drawBoard, type Roster } from './videoScoreBoard';
 import { examplePlayers, setupPlayers } from './studioPlayers';
-import { defaultNameFormat, overlayName } from './playerNames';
 import { flagCodes } from './flags';
 import {
   boardPlace, formatFor, encodingFor, exportMode, maxBufferedMs, maxFinishedMs, maxShortMs, needsFraming, videoFormats,
@@ -72,7 +71,7 @@ export function initStudio() {
   const status = $('studio-status');
   const editHelp = $('edit-help');
   const language = document.documentElement.lang;
-  const boardLabels = { points: labels.shortPoints!, star: labels.star!, golden: labels.golden! };
+  const boardLabels = { tieBreak: labels.tieBreak!, star: labels.star!, golden: labels.golden! };
   const players = setupPlayers(root, language, () => {
     resetExport();
     if (match) cards.load(match);
@@ -81,7 +80,7 @@ export function initStudio() {
   const cards = setupRecaps(root, () => players.roster);
   function drawExample() {
     const demo = exampleMatch();
-    const player = ([name, country]: string[]) => ({ name: overlayName(name, defaultNameFormat), flag: flagCodes.indexOf(country) });
+    const player = ([name, country]: string[]) => ({ name, boardName: players.displayName(name), flag: flagCodes.indexOf(country) });
     const exampleRoster: Roster = {
       atlas: players.atlas, orders: demo.serviceOrders,
       teams: [
@@ -89,7 +88,7 @@ export function initStudio() {
         { label: 'B', players: examplePlayers.slice(2).map(player) },
       ],
     };
-    drawBoard(example.querySelector('canvas')!, demo.initial, exampleRoster, boardLabels);
+    drawBoard(example.querySelector('canvas')!, demo.initial, exampleRoster, boardLabels, appearance.read());
   }
   drawExample();
   players.atlas.addEventListener('load', () => { drawExample(); refresh(); });
@@ -146,7 +145,9 @@ export function initStudio() {
   for (const button of root.querySelectorAll('[data-zoom]')) {
     button.addEventListener('click', () => {
       const source = match ? canvas : example.querySelector('canvas')!;
-      magnifier.querySelector('canvas')!.getContext('2d')!.drawImage(source, 0, 0);
+      const enlarged = magnifier.querySelector('canvas')!;
+      enlarged.height = source.height;
+      enlarged.getContext('2d')!.drawImage(source, 0, 0);
       magnifier.showModal();
     });
   }
@@ -228,11 +229,17 @@ export function initStudio() {
     $('edge-distance').hidden = format === 'vertical';
   }
 
-  canEncodeScoreMp4().then(supported => {
+  async function checkEncoder() {
+    const style = boardStyle();
+    canEncode = undefined;
+    updateExport();
+    const supported = await canEncodeScoreMp4(style);
+    if (style.layout !== boardStyle().layout) return;
     canEncode = supported;
     if (!supported) setStatus(status, labels.unsupported!, true);
     updateExport();
-  });
+  }
+  void checkEncoder();
 
   function scoreText(state: Board) {
     const set = state.sets.length;
@@ -279,7 +286,11 @@ export function initStudio() {
     startHere.disabled = Boolean(exporting) || localMs >= timelineEnd();
     endHere.disabled = Boolean(exporting) || localMs <= 0;
     drawBoard(canvas, state, roster, boardLabels, boardStyle());
-    for (const guide of guides) guide.getContext('2d')!.drawImage(canvas, 0, 0, guide.width, guide.height);
+    for (const guide of guides) {
+      const height = guide.width * canvas.height / canvas.width;
+      if (guide.height !== height) guide.height = height;
+      guide.getContext('2d')!.drawImage(canvas, 0, 0, guide.width, guide.height);
+    }
   }
 
   function seek(localMs: number) {
@@ -408,6 +419,7 @@ export function initStudio() {
   window.addEventListener('hashchange', importFragment);
   importFragment();
 
+  for (const radio of radios('board-layout')) radio.addEventListener('change', () => void checkEncoder());
   appearance.listen(() => { resetExport(); refresh(); });
   fitLimit.addEventListener('click', () => {
     videoTrim.endMs = videoTrim.startMs + (savePicker ? maxFinishedMs : maxBufferedMs);
@@ -572,9 +584,10 @@ export function initStudio() {
       const started = performance.now();
       let lastDisplay = 0;
       const roster = players.roster;
-      if (roster.teams.some(team => team.players.some(player => player.flag >= 0))) await roster.atlas.decode();
+      const style = boardStyle();
+      if (style.showFlags !== false && roster.teams.some(team => team.players.some(player => player.flag >= 0))) await roster.atlas.decode();
       const common = {
-        signal: work.signal, style: boardStyle(),
+        signal: work.signal, style,
         onProgress: (value: number) => {
           const now = performance.now();
           if (now - lastDisplay < 250) return;

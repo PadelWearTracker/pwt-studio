@@ -2,7 +2,7 @@
 
 **[Try PWT Studio online](https://padelweartracker.com/en/studio/)** · [Français](https://padelweartracker.com/fr/studio/) · [Español](https://padelweartracker.com/es/studio/) · [Português](https://padelweartracker.com/pt-pt/studio/) · [Italiano](https://padelweartracker.com/it/studio/) · [Deutsch](https://padelweartracker.com/de/studio/)
 
-Add a scoreboard to a padel video, or export a 1200 × 360 H.264 MP4 overlay for your video editor. Studio is free and open source. No account is required. Your score file and video stay on your device.
+Add a scoreboard to a padel video, or export an H.264 MP4 overlay for your video editor. Studio is free and open source. No account is required. Your score file and video stay on your device.
 
 Select **Try example** to explore a fictional match, or open a score export from PadelWear Tracker. Add player names and flags, choose colors and trim the timeline.
 
@@ -20,11 +20,11 @@ For a match with completed sets, open **Recaps** to save each 16:9 insert as a 4
 
 The score file may include booking details and assigned player levels from Playtomic or Pista. Review it before sharing. Studio keeps those details off the video.
 
-Studio remembers the watch wearer's name and flag, the name format and the scoreboard colors locally. The fictional example leaves your saved player details alone.
+Choose **Ivory & champagne** (the default), **Carbon** or **PWT**, or adjust the colors yourself. **By team** puts partners on the same line and exports a 1200 × 200 overlay. **By player** gives each name its own line and exports at 1200 × 360. Hide the flags without clearing your selections. Partners from the same country share a flag in the team layout.
 
-The scoreboard stacks partners in each team row. Under Star Point rules it shows AD1, AD2 and SP. A ball marks the next server, or the serving pair when only the team is known. The service order comes from the score file when available. For an older export, select the opening team and any known first servers for each set in Studio.
+Studio remembers the watch wearer's name and flag, the name format, layout, service indicator, flag visibility and colors locally. The fictional example leaves your saved player details alone.
 
-![Studio showing a doubles point with four flags, the serving player and the second advantage](docs/studio-preview.png)
+Under Star Point rules the scoreboard shows AD1, AD2 and SP. The server’s name appears in gold on all three themes, followed by a **Moving ball** (the default) or a **Gold dot**. If only the team is known, the indicator sits beside the pair. The service order comes from the score file when available. For an older export, select the opening team and any known first servers for each set in Studio.
 
 ## Get a score file
 

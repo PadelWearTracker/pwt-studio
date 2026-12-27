@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { nextServer, pointLabel, parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
 import { readScoreLink } from '../src/lib/videoScoreLink.ts';
-import { boardPalette, contrast, defaultBoardStyle, inkOn } from '../src/lib/boardColors.ts';
+import { boardPalette, boardPresets, contrast, defaultBoardStyle, inkOn } from '../src/lib/boardColors.ts';
 import { boardPlace, edgeMargins, encodingFor, exportMode, formatFor, needsFraming, outputFrame, videoFormats } from '../src/lib/videoFormats.ts';
 
 const fixture = readFileSync(new URL('../examples/video_score_v1.json', import.meta.url), 'utf8');
@@ -120,16 +120,26 @@ test('HD output scales the margins and scoreboard without changing the relative 
   assert.deepEqual(encodingFor(120, 720), { frameRate: 60, bitrate: 6_000_000 });
 });
 
+test('all three styles can be restored by color, with distinct and legible server text', () => {
+  assert.equal(defaultBoardStyle.id, 'ivory');
+  assert.deepEqual(boardPresets.map(style => style.id), ['ivory', 'carbon', 'pwt']);
+  for (const preset of boardPresets) {
+    const { id, panel, ink, serverInk, sets, muted, active, activeInk, points, pointsInk, emblem, emblemInk } = boardPalette(preset);
+    assert.equal(id, preset.id);
+    assert.notEqual(serverInk, ink);
+    for (const [fg, bg] of [[ink, panel], [serverInk, panel], [muted, sets], [activeInk, active], [pointsInk, points], [emblemInk, emblem]]) {
+      assert.ok(contrast(fg, bg) >= 4.5, `${id}: ${fg} on ${bg}`);
+    }
+  }
+});
+
 test('scoreboard text stays readable on any pair of colors', () => {
-  const standard = boardPalette(defaultBoardStyle);
-  assert.equal(standard.ink, inkOn('#000000'));
-  assert.equal(standard.pointsInk, defaultBoardStyle.panel);
   assert.notEqual(inkOn('#ffffff'), inkOn('#000000'));
   const steps = ['00', '55', '80', 'aa', 'ff'];
   const colors = steps.flatMap(r => steps.flatMap(g => steps.map(b => '#' + r + g + b)));
   for (const panel of colors) for (const points of colors) {
-    const { ink, muted, header, pointsInk } = boardPalette({ panel, points });
-    for (const [text, background] of [[ink, panel], [ink, header], [muted, panel], [muted, header], [pointsInk, points]]) {
+    const { ink, muted, sets, serverInk, pointsInk } = boardPalette({ panel, points });
+    for (const [text, background] of [[ink, panel], [serverInk, panel], [muted, sets], [pointsInk, points]]) {
       assert.ok(contrast(text, background) >= 3.9, `${text} on ${background}`);
     }
   }

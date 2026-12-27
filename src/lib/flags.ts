@@ -1,6 +1,7 @@
-// 64 px tiles in the local flag-icons atlas, in row order (16 columns).
+// 4:3 tiles in the local flag-icons atlas, in row order (16 columns).
 // Rebuild src/assets/flags.webp with `npm run flags` after changing this list.
 export const flagColumns = 16;
+export const flagWidth = 64, flagHeight = 48;
 export const flagCodes = [
   'AD', 'AE', 'AF', 'AG', 'AI', 'AL', 'AM', 'AO', 'AR', 'AS', 'AT', 'AU', 'AW', 'AX', 'AZ', 'BA', 'BB', 'BD', 'BE', 'BF', 'BG', 'BH', 'BI', 'BJ',
   'BL', 'BM', 'BN', 'BO', 'BQ', 'BR', 'BS', 'BT', 'BW', 'BY', 'BZ', 'CA', 'CC', 'CD', 'CF', 'CG', 'CH', 'CI', 'CK', 'CL', 'CM', 'CN', 'CO', 'CR',
