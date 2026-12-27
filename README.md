@@ -2,7 +2,7 @@
 
 **[Try PWT Studio online](https://padelweartracker.com/en/studio/)** · [Français](https://padelweartracker.com/fr/studio/) · [Español](https://padelweartracker.com/es/studio/) · [Português](https://padelweartracker.com/pt-pt/studio/) · [Italiano](https://padelweartracker.com/it/studio/) · [Deutsch](https://padelweartracker.com/de/studio/)
 
-Add a scoreboard to a padel video, or export a 1200 × 360 H.264 MP4 overlay for your video editor. Studio is free and open source. No account is required. Your score file and video stay on your device.
+Add a scoreboard to a padel video, or export a transparent WebM or opaque MP4 overlay for your video editor. Studio is free and open source. No account is required. Your score file and video stay on your device.
 
 Select **Try example** to explore a fictional match, or open a score export from PadelWear Tracker. Add player names and flags, choose colors and trim the timeline.
 
@@ -12,7 +12,7 @@ Choose **Finished video**, select a recording, and use the arrows to find a poin
 
 - Up to 10 minutes, Studio creates a download that you can also share on supported devices.
 - For longer selections up to 2 hours, use a desktop browser with local file saving, such as Chrome or Edge. Choose a new MP4 destination when prompted. Keep the page open until saving finishes. The size estimate excludes audio and actual size varies with the recording.
-- **Scoreboard only** exports the full match at a constant 30 fps for video editors. Keep the page open until the download is ready. When sharing through a messaging app, send the MP4 as a file to preserve its timing.
+- **Scoreboard only** exports at a constant 30 fps. In **Export**, Studio selects transparent WebM by default when your browser can encode VP9. The video editor must also support VP9 with alpha. If the background appears black, use **Finished video** to put the score directly on your recording, or choose opaque MP4 for a rectangular overlay. Send the original file to preserve timing and transparency.
 
 ## Scoreboard
 
@@ -20,11 +20,15 @@ For a match with completed sets, open **Recaps** to save each 16:9 insert as a 4
 
 The score file may include booking details and assigned player levels from Playtomic or Pista. Review it before sharing. Studio keeps those details off the video.
 
-Studio remembers the watch wearer's name and flag, the name format and the scoreboard colors locally. The fictional example leaves your saved player details alone.
+Choose **Ivory & champagne** (the default), **Carbon** or **PWT**, or adjust the colors yourself. **By team** puts partners on the same line. **By player** gives each name its own line. Hide the flags without clearing your selections. Partners from the same country share a flag in the team layout.
 
-The scoreboard stacks partners in each team row. Under Star Point rules it shows AD1, AD2 and SP. A ball marks the next server, or the serving pair when only the team is known. The service order comes from the score file when available. For an older export, select the opening team and any known first servers for each set in Studio.
+Studio remembers the watch wearer's name and flag, the name format, layout, flag visibility and colors locally. The fictional example leaves your saved player details alone.
 
-![Studio showing a doubles point with four flags, the serving player and the second advantage](docs/studio-preview.png)
+The server’s name appears in gold on all three themes, with the gold PWT logo just before the score. If only the team is known, a bracket and logo mark the pair. The logo disappears when service is unknown or the match is over. For older score files, select the opening team and any known first servers for each set in Studio.
+
+A small tab below the score announces Star Point, Golden Point, break point, set point or match point in English. A match or set point takes priority. Both point cells show SP or GP for a deciding point. Under Star Point rules the first two advantages read AD1 and AD2. Tie-breaks use numeric scores.
+
+Finished videos and transparent overlays keep the court visible beside the tab. WebM reserves 68 pixels below the board for announcements, giving a 1032 × 268 team overlay or a 1032 × 428 player overlay. The opaque MP4 fits the tab inside a 1032 × 200 or 1032 × 360 rectangle.
 
 ## Get a score file
 
@@ -51,7 +55,7 @@ npm run build
 npm run preview
 ```
 
-The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`. For a GitHub project Pages build under `/pwt-studio/`, run the following commands with Google Chrome stable installed, or set `CHROME_PATH` to another Chrome executable. The browser tests serve a local preview, exercise the language links and verify the downloaded MP4 and unavailable-encoder flow.
+The static build is written to `dist/`. The root opens the English tool. The six localized routes follow `/<language>/studio/` using `en`, `fr`, `de`, `es`, `it` and `pt-pt`. For a GitHub project Pages build under `/pwt-studio/`, run the following commands with Google Chrome stable installed, or set `CHROME_PATH` to another Chrome executable. The browser tests serve a local preview, exercise the language links and verify downloaded WebM alpha, MP4 timing and the unavailable-encoder flow.
 
 ```sh
 npm run build:pages
@@ -78,4 +82,4 @@ Start feature branches from `develop` and open pull requests back to `develop`. 
 
 ## License and credits
 
-PWT Studio's original software is distributed under the MIT license. The name and logo have separate usage terms. Mediabunny 1.66.7 supplies the MP4 implementation under MPL 2.0. Redistribute the static build with its `notices.txt` and `third-party-licenses.txt` files. [MIT license](LICENSE) · [Brand terms](BRAND.md) · [Third-party notices and source](THIRD_PARTY_NOTICES.md)
+PWT Studio's original software is distributed under the MIT license. The name and logo have separate usage terms. Mediabunny 1.66.7 supplies the WebM and MP4 implementations under MPL 2.0. Redistribute the static build with its `notices.txt` and `third-party-licenses.txt` files. [MIT license](LICENSE) · [Brand terms](BRAND.md) · [Third-party notices and source](THIRD_PARTY_NOTICES.md)

@@ -150,8 +150,49 @@ export function clipEndMs(match: VideoScore) {
 export function pointLabel(board: Board, row: number): string {
   const value = board.points?.[row];
   if (value === undefined) return '–';
+  if (!board.tieBreak && (board.pointKind === 'SP' || board.pointKind === 'GP')) return board.pointKind;
   if (value === 4 && !board.tieBreak && (board.pointKind === 'AD1' || board.pointKind === 'AD2')) return board.pointKind;
   return board.tieBreak ? String(value) : ['0', '15', '30', '40', 'AD'][value];
+}
+
+export function gamePointFor(board: Board, team: number) {
+  if (!board.points || board.tieBreak) return false;
+  const own = board.points[team], other = board.points[1 - team];
+  return board.decidingPoint || (own === 4 && other === 3) || (own === 3 && other < 3);
+}
+
+export function wonSet(high: number, low: number, nineGames: boolean) {
+  return nineGames ? high === 9 && low <= 8 :
+    (high === 6 && low <= 4) || (high === 7 && (low === 5 || low === 6));
+}
+
+/** What can the next rally decide? Never use the eventual winner or a later score. */
+export function scoreMoment(board: Board, format: VideoScore['matchFormat'], serving?: number) {
+  const { points, sets, tieBreak, pointKind } = board;
+  if (!points) return;
+  const games = sets.at(-1)!;
+  const nine = format === 'ONE_SET_NINE_GAMES';
+  if (nine || format === 'BEST_OF_THREE_TIEBREAK' || format === 'THREE_FULL_SETS_TIEBREAK') {
+    const at = nine ? 8 : 6;
+    for (const team of [0, 1]) {
+      const opp = 1 - team;
+      const closesSet = tieBreak
+        ? games[0] === at && games[1] === at && points[team] >= 6 &&
+          points[team] > points[opp] && (points[team] === 6 || points[team] === points[opp] + 1)
+        : gamePointFor(board, team) && games[team] > games[opp] &&
+          wonSet(games[team] + 1, games[opp], nine);
+      if (!closesSet) continue;
+      // Three full sets can continue even after a team has already won the match.
+      if (nine) return sets.length === 1 ? 'matchPoint' : undefined;
+      const previous = sets.slice(0, -1);
+      if (previous.every(([a, b]) => wonSet(Math.max(a, b), Math.min(a, b), false)) &&
+          previous.filter(set => set[team] > set[opp]).length === 1) return 'matchPoint';
+      return 'setPoint';
+    }
+  }
+  if (pointKind === 'SP') return 'star';
+  if (pointKind === 'GP') return 'golden';
+  if (serving !== undefined && gamePointFor(board, 1 - serving)) return 'breakPoint';
 }
 
 /** Elapsed match time as m:ss or h:mm:ss, the precision a video editor timeline shows. */

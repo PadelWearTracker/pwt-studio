@@ -1,10 +1,19 @@
-/** The two colors people choose. The scoreboard derives every other one, so that its text stays readable. */
-export interface BoardStyle { panel: string; points: string }
+/** Keep the same two editable colors in saved preferences, including for custom palettes. */
+export interface BoardStyle {
+  panel: string;
+  points: string;
+  layout?: 'team' | 'player';
+  showFlags?: boolean;
+}
 
-/** The colors of the PadelWear Tracker logo. */
-export const defaultBoardStyle: BoardStyle = { panel: '#083821', points: '#e2efe5' };
+export const boardPresets = [
+  { id: 'ivory', panel: '#f7f5ef', points: '#e6cc98', sets: '#333333', active: '#171717' },
+  { id: 'carbon', panel: '#15181d', points: '#f5f6f7', sets: '#2b2f36', active: '#2b2f36' },
+  { id: 'pwt', panel: '#083821', points: '#e2efe5', sets: '#052b1a', active: '#104b31' },
+] as const;
+export const defaultBoardStyle = boardPresets[0];
 
-const light = '#f5faf7', dark = '#0b1f18';
+const light = '#ffffff', dark = '#171717';
 const readable = 4.5;
 
 const channels = (color: string) => [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
@@ -32,13 +41,19 @@ export function contrast(a: string, b: string) {
 export const inkOn = (color: string) => contrast(light, color) >= contrast(dark, color) ? light : dark;
 
 export function boardPalette({ panel, points }: BoardStyle) {
+  const preset = boardPresets.find(style => style.panel === panel && style.points === points);
+  const { sets, active } = preset ?? { sets: panel, active: panel };
   const ink = inkOn(panel);
-  const softInk = mix(ink, panel, 0.3);
+  const setInk = inkOn(sets);
+  const softInk = mix(setInk, sets, 0.3);
   const pointsInk = contrast(panel, points) >= readable ? panel : inkOn(points);
+  const gold = ['#ffda79', '#805400'].find(color => contrast(color, panel) >= readable);
   return {
-    panel, points, ink, pointsInk,
-    muted: contrast(softInk, panel) >= readable ? softInk : ink,
-    header: mix(panel, ink === light ? '#000000' : '#ffffff', 0.2),
+    id: preset?.id, panel, points, ink, pointsInk, serverInk: gold ?? ink,
+    logoInk: gold === '#805400' ? '#a06d10' : gold ?? ink,
+    tab: preset?.id === 'ivory' ? panel : points, tabInk: preset?.id === 'ivory' ? ink : pointsInk,
+    sets, active, activeInk: inkOn(active),
+    muted: contrast(softInk, sets) >= readable ? softInk : setInk,
     divider: mix(panel, ink, 0.2),
     pointsDivider: mix(points, pointsInk, 0.25),
   };

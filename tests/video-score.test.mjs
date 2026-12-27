@@ -4,9 +4,9 @@ import { completedMatch } from './completedMatch.mjs';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { nextServer, pointLabel, parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
+import { nextServer, scoreMoment, pointLabel, parseVideoScore, clipEndMs, durationText, elapsed, adjacentPointTime, recordedMs, scoreAt, scoreIndexAtTime, setsText } from '../src/lib/videoScore.ts';
 import { readScoreLink } from '../src/lib/videoScoreLink.ts';
-import { boardPalette, contrast, defaultBoardStyle, inkOn } from '../src/lib/boardColors.ts';
+import { boardPalette, boardPresets, contrast, defaultBoardStyle, inkOn } from '../src/lib/boardColors.ts';
 import { boardPlace, edgeMargins, encodingFor, exportMode, formatFor, needsFraming, outputFrame, videoFormats } from '../src/lib/videoFormats.ts';
 
 const fixture = readFileSync(new URL('../examples/video_score_v1.json', import.meta.url), 'utf8');
@@ -91,7 +91,7 @@ test('the scoreboard stays top left in the visible area, at the chosen distance 
     }
   }
   assert.deepEqual(['small', 'medium', 'large'].map(margin => boardPlace('landscape', margin).x), [12, 24, 48]);
-  assert.deepEqual(boardPlace('landscape'), { x: 24, y: 24, width: 480 });
+  assert.deepEqual(boardPlace('landscape'), { x: 24, y: 24, width: 413 });
   assert.deepEqual(boardPlace('vertical', 'small'), boardPlace('vertical', 'large'));
 });
 
@@ -120,16 +120,27 @@ test('HD output scales the margins and scoreboard without changing the relative 
   assert.deepEqual(encodingFor(120, 720), { frameRate: 60, bitrate: 6_000_000 });
 });
 
+test('all three styles can be restored by color, with distinct and legible server text', () => {
+  assert.equal(defaultBoardStyle.id, 'ivory');
+  assert.deepEqual(boardPresets.map(style => style.id), ['ivory', 'carbon', 'pwt']);
+  for (const preset of boardPresets) {
+    const { id, panel, ink, serverInk, sets, muted, active, activeInk, points, pointsInk, tab, tabInk, logoInk } = boardPalette(preset);
+    assert.equal(id, preset.id);
+    assert.notEqual(serverInk, ink);
+    assert.ok(contrast(logoInk, panel) >= 3);
+    for (const [fg, bg] of [[ink, panel], [serverInk, panel], [muted, sets], [activeInk, active], [pointsInk, points], [tabInk, tab]]) {
+      assert.ok(contrast(fg, bg) >= 4.5, `${id}: ${fg} on ${bg}`);
+    }
+  }
+});
+
 test('scoreboard text stays readable on any pair of colors', () => {
-  const standard = boardPalette(defaultBoardStyle);
-  assert.equal(standard.ink, inkOn('#000000'));
-  assert.equal(standard.pointsInk, defaultBoardStyle.panel);
   assert.notEqual(inkOn('#ffffff'), inkOn('#000000'));
   const steps = ['00', '55', '80', 'aa', 'ff'];
   const colors = steps.flatMap(r => steps.flatMap(g => steps.map(b => '#' + r + g + b)));
   for (const panel of colors) for (const points of colors) {
-    const { ink, muted, header, pointsInk } = boardPalette({ panel, points });
-    for (const [text, background] of [[ink, panel], [ink, header], [muted, panel], [muted, header], [pointsInk, points]]) {
+    const { ink, muted, sets, serverInk, pointsInk } = boardPalette({ panel, points });
+    for (const [text, background] of [[ink, panel], [serverInk, panel], [muted, sets], [pointsInk, points]]) {
       assert.ok(contrast(text, background) >= 3.9, `${text} on ${background}`);
     }
   }
@@ -162,6 +173,49 @@ test('numbered advantages survive trims, reset by game, and follow the effective
   data.ruleChanges = [];
   data.pointRule = 'STAR_POINT';
   assert.equal(parseVideoScore(JSON.stringify(data)).points[7].scoreAfter.pointKind, 'AD1');
+});
+
+test('a deciding point is shown on both rows, with match and set opportunities taking priority', () => {
+  const file = JSON.parse(fixture);
+  file.initial = { ...file.initial, points: [3, 3], decidingPoint: true };
+  for (const [pointRule, abbreviation, label] of [['STAR_POINT', 'SP', 'star'], ['GOLDEN_POINT', 'GP', 'golden']]) {
+    const { initial, matchFormat } = parseVideoScore(JSON.stringify({ ...file, pointRule }));
+    assert.deepEqual([0, 1].map(row => pointLabel(initial, row)), [abbreviation, abbreviation]);
+    assert.equal(scoreMoment(initial, matchFormat, 0), label);
+    assert.equal(scoreMoment({ ...initial, sets: [[4, 5]] }, matchFormat, 0), 'setPoint');
+    assert.equal(scoreMoment({ ...initial, sets: [[3, 6], [4, 5]] }, matchFormat, 0), 'matchPoint');
+    assert.equal(scoreMoment({ ...initial, points: null }, matchFormat, 0), undefined);
+  }
+});
+
+test('break, set and match opportunities depend on the current score, format and known service', () => {
+  const game = (sets, points, format = 'BEST_OF_THREE_TIEBREAK', server, tieBreak = false) =>
+    scoreMoment({ sets, points, tieBreak, decidingPoint: false }, format, server);
+  assert.equal(game([[1, 2]], [2, 3]), undefined);
+  assert.equal(game([[1, 2]], [2, 3], undefined, 0), 'breakPoint');
+  assert.equal(game([[1, 2]], [2, 3], undefined, 1), undefined);
+  assert.equal(game([[5, 5]], [3, 3], undefined, 1), undefined);
+  assert.equal(game([[5, 5]], [4, 3], undefined, 1), 'breakPoint');
+  assert.equal(game([[6, 5]], [4, 3], undefined, 1), 'setPoint');
+  assert.equal(game([[6, 4], [5, 2]], [3, 2]), 'matchPoint');
+  assert.equal(game([[6, 4], [2, 5]], [0, 3]), 'setPoint');
+  assert.equal(game([[6, 4], [5, 2]], [3, 2], 'THREE_FULL_SETS_TIEBREAK'), 'matchPoint');
+  assert.equal(game([[6, 4], [6, 2], [4, 5]], [0, 3], 'THREE_FULL_SETS_TIEBREAK'), 'setPoint');
+  assert.equal(game([[6, 4], [3, 6], [4, 5]], [0, 3]), 'matchPoint');
+  assert.equal(game([[7, 6], [6, 5]], [4, 3]), 'matchPoint');
+  assert.equal(game([[4, 3], [5, 2]], [3, 2]), 'setPoint');
+  assert.equal(game([[6, 4], [6, 2], [5, 4]], [3, 2], 'THREE_FULL_SETS_TIEBREAK'), 'setPoint');
+  assert.equal(game([[5, 2]], [3, 0], 'ONE_SET_NINE_GAMES'), undefined);
+  assert.equal(game([[8, 7]], [3, 0], 'ONE_SET_NINE_GAMES'), 'matchPoint');
+  assert.equal(game([[8, 7]], [3, 0], 'TIMED_GAMES', 0), undefined);
+  assert.equal(game([[8, 7]], [3, 0], 'TIMED_GAMES', 1), 'breakPoint');
+  assert.equal(game([[5, 4]], [3, 1], null), undefined);
+  assert.equal(game([[6, 6]], [8, 8], undefined, 1, true), undefined);
+  assert.equal(game([[6, 6]], [8, 6], undefined, 1, true), undefined);
+  assert.equal(game([[6, 6]], [3, 0], undefined, 1, true), undefined);
+  assert.equal(game([[6, 4], [6, 6]], [5, 6], undefined, 0, true), 'setPoint');
+  assert.equal(game([[6, 4], [6, 6]], [9, 8], undefined, 1, true), 'matchPoint');
+  assert.equal(game([[8, 8]], [5, 6], 'ONE_SET_NINE_GAMES', 0, true), 'matchPoint');
 });
 
 test('service rotation uses the current set, honors team-only records and changes after the first tie-break point', () => {

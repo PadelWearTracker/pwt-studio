@@ -4,18 +4,17 @@ import { setupAppearance } from './studioAppearance';
 import { localSavePicker, pickDestination } from './studioSave';
 import {
   adjacentPointTime, clipEndMs, durationText, elapsed, parseVideoScore, pointLabel,
-  nextServer, recordedMs, scoreAt, scoreIndexAtTime, setsText, type Board, type ClipRange, type VideoScore,
+  nextServer, recordedMs, scoreAt, scoreMoment, scoreIndexAtTime, setsText, type Board, type ClipRange, type VideoScore,
 } from './videoScore';
 import { readScoreLink } from './videoScoreLink';
 import { drawBoard, type Roster } from './videoScoreBoard';
 import { examplePlayers, setupPlayers } from './studioPlayers';
-import { defaultNameFormat, overlayName } from './playerNames';
 import { flagCodes } from './flags';
 import {
   boardPlace, formatFor, encodingFor, exportMode, maxBufferedMs, maxFinishedMs, maxShortMs, needsFraming, videoFormats,
   type Resolution, type EdgeMargin, type Framing, type VideoFormat,
 } from './videoFormats';
-import { canEncodeScoreMp4, renderFinishedMp4, renderScoreMp4 } from './videoScoreMp4';
+import { canEncodeScore, renderFinishedMp4, renderScoreOverlay, type OverlayFormat } from './videoScoreMp4';
 
 const maxScoreBytes = 8 * 1024 * 1024;
 
@@ -34,6 +33,8 @@ export function initStudio() {
   const links = [...root.querySelectorAll<HTMLButtonElement>('[data-next]')];
   const magnifier = $<HTMLDialogElement>('magnifier');
   const resolution = $<HTMLSelectElement>('resolution');
+  const overlay = $<HTMLSelectElement>('overlay-format');
+  const overlayFormat = () => overlay.value as OverlayFormat;
   const savePicker = localSavePicker();
   $('fit-download').hidden = !!savePicker;
   $('fit-disk').hidden = !savePicker;
@@ -72,7 +73,6 @@ export function initStudio() {
   const status = $('studio-status');
   const editHelp = $('edit-help');
   const language = document.documentElement.lang;
-  const boardLabels = { points: labels.shortPoints!, star: labels.star!, golden: labels.golden! };
   const players = setupPlayers(root, language, () => {
     resetExport();
     if (match) cards.load(match);
@@ -81,7 +81,7 @@ export function initStudio() {
   const cards = setupRecaps(root, () => players.roster);
   function drawExample() {
     const demo = exampleMatch();
-    const player = ([name, country]: string[]) => ({ name: overlayName(name, defaultNameFormat), flag: flagCodes.indexOf(country) });
+    const player = ([name, country]: string[]) => ({ name, boardName: players.displayName(name), flag: flagCodes.indexOf(country) });
     const exampleRoster: Roster = {
       atlas: players.atlas, orders: demo.serviceOrders,
       teams: [
@@ -89,7 +89,7 @@ export function initStudio() {
         { label: 'B', players: examplePlayers.slice(2).map(player) },
       ],
     };
-    drawBoard(example.querySelector('canvas')!, demo.initial, exampleRoster, boardLabels);
+    drawBoard(example.querySelector('canvas')!, demo.initial, exampleRoster, demo.matchFormat, appearance.read());
   }
   drawExample();
   players.atlas.addEventListener('load', () => { drawExample(); refresh(); });
@@ -101,7 +101,7 @@ export function initStudio() {
     return new Intl.NumberFormat(language, { style: 'unit', unit, maximumFractionDigits: 1 }).format(Math.max(0.1, bytes / divisor));
   };
   const controls = [
-    file, replace, tryDemo, resolution, ...tabs, ...links, ...players.controls, ...appearance.controls,
+    file, replace, tryDemo, resolution, overlay, ...tabs, ...links, ...players.controls, ...appearance.controls,
     playhead, previous, next, start, end, startHere, endHere, fullRange, fitLimit, clipFile, removeClip, align,
     ...formats, ...framings, ...margins, ...kinds,
   ];
@@ -115,7 +115,7 @@ export function initStudio() {
   let videoUrl: string | undefined;
   let clipRequest = 0;
   let offsetMs: number | undefined;
-  let canEncode: boolean | undefined;
+  let encoders: Record<OverlayFormat, boolean> | undefined;
   let exporting: AbortController | undefined;
   let exportFile: File | undefined;
 
@@ -146,7 +146,9 @@ export function initStudio() {
   for (const button of root.querySelectorAll('[data-zoom]')) {
     button.addEventListener('click', () => {
       const source = match ? canvas : example.querySelector('canvas')!;
-      magnifier.querySelector('canvas')!.getContext('2d')!.drawImage(source, 0, 0);
+      const enlarged = magnifier.querySelector('canvas')!;
+      enlarged.height = source.height;
+      enlarged.getContext('2d')!.drawImage(source, 0, 0);
       magnifier.showModal();
     });
   }
@@ -202,12 +204,15 @@ export function initStudio() {
     $('export-trim').hidden = !tooLong;
     $('quality').hidden = !videoExport || !selected || !!exporting;
     $('save-hint').hidden = mode !== 'disk';
-    $('overlay-hint').hidden = videoExport;
+    $('overlay-options').hidden = videoExport;
+    $('overlay-hint').hidden = overlayFormat() !== 'webm';
     const size = (fps: number) => sizeText(encodingFor(fps, quality()).bitrate * length / 8000);
     $('estimate').textContent = length ? labels.estimate + ' · ' + size(30) + ' – ' + size(60) : '';
     $('generate-finished').hidden = !videoExport;
     $('generate-scoreboard').hidden = $('placement').hidden = videoExport;
-    generate.disabled = Boolean(exporting) || !canEncode || length <= 0 || tooLong;
+    const supported = encoders?.[videoExport ? 'mp4' : overlayFormat()];
+    if (supported === false) setStatus(status, labels.unsupported!, true);
+    generate.disabled = Boolean(exporting) || !supported || length <= 0 || tooLong;
   }
 
   /** The preview uses the same frame and scoreboard position as the finished video. */
@@ -228,20 +233,30 @@ export function initStudio() {
     $('edge-distance').hidden = format === 'vertical';
   }
 
-  canEncodeScoreMp4().then(supported => {
-    canEncode = supported;
-    if (!supported) setStatus(status, labels.unsupported!, true);
+  async function checkEncoder() {
+    const style = boardStyle();
+    encoders = undefined;
     updateExport();
-  });
+    const [webm, mp4] = await Promise.all([canEncodeScore(style, 'webm'), canEncodeScore(style, 'mp4')]);
+    if (style.layout !== boardStyle().layout) return;
+    encoders = { webm, mp4 };
+    for (const option of overlay.options) option.disabled = !encoders[option.value as OverlayFormat];
+    if (!encoders[overlayFormat()]) overlay.value = webm ? 'webm' : 'mp4';
+    refresh();
+  }
+  void checkEncoder();
 
-  function scoreText(state: Board) {
+  function scoreText(state: Board, moment: ReturnType<typeof scoreMoment>) {
     const set = state.sets.length;
+    const deciding = state.pointKind === 'SP' ? 'star' : state.pointKind === 'GP' ? 'golden' : undefined;
     return [
       labels.set + ' ' + set,
       state.sets.at(-1)!.join('–'),
       state.points === null ? labels.finished : undefined,
-      state.tieBreak ? labels.tieBreak : state.pointKind === 'SP' ? labels.star : state.pointKind === 'GP' ? labels.golden : state.decidingPoint ? labels.deciding : undefined,
-      state.points === null ? undefined : [pointLabel(state, 0), pointLabel(state, 1)].join('–'),
+      state.tieBreak ? labels.tieBreak : undefined,
+      deciding ? labels[deciding] : state.decidingPoint ? labels.deciding : undefined,
+      state.points && !deciding ? [pointLabel(state, 0), pointLabel(state, 1)].join('–') : undefined,
+      moment && moment !== deciding ? labels[moment] : undefined,
     ].filter(Boolean).join(' · ');
   }
 
@@ -265,21 +280,27 @@ export function initStudio() {
     playhead.value = String(localMs);
     previous.disabled = Boolean(exporting) || adjacentTime(localMs, -1) === undefined;
     next.disabled = Boolean(exporting) || adjacentTime(localMs, 1) === undefined;
-    time.value = [timecode(localMs), pointTime === 0 && !inDemo ? labels.initial : undefined, scoreText(state)].filter(Boolean).join(' · ');
-    playhead.setAttribute('aria-valuetext', time.value);
     const roster = players.roster;
     const server = nextServer(state, roster.orders);
-    const pointsHeading = state.tieBreak ? labels.tieBreak : state.pointKind === 'SP' ? labels.star :
-      state.pointKind === 'GP' ? labels.golden : state.decidingPoint ? labels.deciding : labels.points;
-    $<HTMLOutputElement>('score-description').value = roster.teams.map((team, i) => [
+    const moment = scoreMoment(state, match.matchFormat, server?.team);
+    time.value = [timecode(localMs), pointTime === 0 && !inDemo ? labels.initial : undefined, scoreText(state, moment)].filter(Boolean).join(' · ');
+    playhead.setAttribute('aria-valuetext', time.value);
+    const pointsHeading = state.tieBreak ? labels.tieBreak : state.decidingPoint ? labels.deciding : labels.points;
+    $<HTMLOutputElement>('score-description').value = (moment ? labels[moment] + ' · ' : '') + roster.teams.map((team, i) => [
       team.label, team.players.map(player => player.name).join(' / '),
       ...(server?.team === i ? [labels.serving + ' · ' + (server.player === undefined ? team.label : team.players[server.player].name)] : []), ...state.sets.map((set, index) => `${labels.set} ${index + 1} · ${set[i]}`),
       ...(state.points ? [`${pointsHeading} · ${pointLabel(state, i)}`] : []),
     ].join(', ')).join(' / ');
     startHere.disabled = Boolean(exporting) || localMs >= timelineEnd();
     endHere.disabled = Boolean(exporting) || localMs <= 0;
-    drawBoard(canvas, state, roster, boardLabels, boardStyle());
-    for (const guide of guides) guide.getContext('2d')!.drawImage(canvas, 0, 0, guide.width, guide.height);
+    drawBoard(canvas, state, roster, match.matchFormat, boardStyle(), finished() ? 'video' : overlayFormat());
+    for (const guide of guides) {
+      const height = Math.round(guide.width * canvas.height / canvas.width);
+      if (guide.height !== height) guide.height = height;
+      const ctx = guide.getContext('2d')!;
+      ctx.clearRect(0, 0, guide.width, guide.height);
+      ctx.drawImage(canvas, 0, 0, guide.width, guide.height);
+    }
   }
 
   function seek(localMs: number) {
@@ -327,7 +348,6 @@ export function initStudio() {
     align.disabled = video.hidden || !!exporting;
     $('align-label').hidden = $('sync-hint').hidden = synced;
     $('realign-label').hidden = !synced;
-    if (canEncode === false) setStatus(status, labels.unsupported!, true);
     showFrame();
     updateExport();
   }
@@ -408,6 +428,7 @@ export function initStudio() {
   window.addEventListener('hashchange', importFragment);
   importFragment();
 
+  for (const radio of radios('board-layout')) radio.addEventListener('change', () => void checkEncoder());
   appearance.listen(() => { resetExport(); refresh(); });
   fitLimit.addEventListener('click', () => {
     videoTrim.endMs = videoTrim.startMs + (savePicker ? maxFinishedMs : maxBufferedMs);
@@ -457,7 +478,7 @@ export function initStudio() {
       updateExport();
     });
   }
-  for (const option of [...formats, ...framings, ...margins, ...kinds, resolution]) {
+  for (const option of [...formats, ...framings, ...margins, ...kinds, resolution, overlay]) {
     option.addEventListener('change', () => {
       resetExport();
       refresh();
@@ -572,9 +593,10 @@ export function initStudio() {
       const started = performance.now();
       let lastDisplay = 0;
       const roster = players.roster;
-      if (roster.teams.some(team => team.players.some(player => player.flag >= 0))) await roster.atlas.decode();
+      const style = boardStyle();
+      if (style.showFlags !== false && roster.teams.some(team => team.players.some(player => player.flag >= 0))) await roster.atlas.decode();
       const common = {
-        signal: work.signal, style: boardStyle(),
+        signal: work.signal, style,
         onProgress: (value: number) => {
           const now = performance.now();
           if (now - lastDisplay < 250) return;
@@ -587,7 +609,7 @@ export function initStudio() {
         },
       };
       const result = asFinished
-        ? await renderFinishedMp4(match, roster, boardLabels, {
+        ? await renderFinishedMp4(match, roster, {
             ...common, clip: clip!, range: { ...videoTrim }, offsetMs: offsetMs!,
             format: chosen(formats).value as VideoFormat, framing: chosen(framings).value as Framing,
             margin: chosen(margins).value as EdgeMargin,
@@ -597,7 +619,7 @@ export function initStudio() {
               setStatus(status, labels.finalizing!);
             },
           })
-        : { saved: false as const, blob: await renderScoreMp4(match, roster, boardLabels, { ...common, range: selected }), lostSound: false };
+        : { saved: false as const, blob: await renderScoreOverlay(match, roster, overlayFormat(), { ...common, range: selected }), lostSound: false };
       const { lostSound } = result;
       if (result.saved) {
         setStatus(status, [labels.saved, destination!.name, timecode(selected.endMs - selected.startMs),
@@ -608,14 +630,17 @@ export function initStudio() {
       const { blob } = result;
       const name = asFinished ? labels.finishedFile! : videoUrl ? labels.overlayFile!
         : labels.file + (selected.startMs ? '-' + selected.startMs + 'ms' : '');
-      exportFile = new File([blob], name + '.mp4', { type: 'video/mp4' });
+      const extension = asFinished ? 'mp4' : overlayFormat();
+      exportFile = new File([blob], name + '.' + extension, { type: blob.type });
       download.href = URL.createObjectURL(exportFile);
       download.download = exportFile.name;
+      download.textContent = download.dataset[extension]!;
       share.hidden = !navigator.canShare?.({ files: [exportFile] });
       download.hidden = false;
       editHelp.hidden = asFinished;
       download.classList.toggle('secondary', !share.hidden);
-      $('manual-help').hidden = Boolean(videoUrl);
+      $('manual-help').hidden = Boolean(videoUrl) || extension === 'webm';
+      $('webm-help').hidden = Boolean(videoUrl) || extension !== 'webm';
       $('synced-help').hidden = !videoUrl;
       $('overlay-start').textContent = timecode(videoTrim.startMs);
       setStatus(status, [
@@ -626,7 +651,7 @@ export function initStudio() {
     } catch (error) {
       const reason = error instanceof Error ? error.message : '';
       if (work.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) setStatus(status, labels.canceled!);
-      else setStatus(status, reason === 'unsupported-avc' ? labels.unsupported!
+      else setStatus(status, reason === 'unsupported-mp4' ? labels.unsupported!
         : reason === 'unsupported-clip' ? labels.clipUnsupported!
         : reason === 'same-name' ? labels.saveAs! : saveToDisk ? labels.saveError! : labels.failed!, true);
     } finally {

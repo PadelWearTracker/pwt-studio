@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { preview } from 'astro';
 import {
-  BufferSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output,
+  BufferSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output, WEBM,
 } from 'mediabunny';
 import { chromium } from 'playwright-core';
 
@@ -25,7 +25,7 @@ after(async () => {
 });
 
 /** Colors at the given positions in the video offered for download. */
-const framePixels = (page, positions, time = 1) => page.locator('#download').evaluate(async (link, { positions, time }) => {
+const framePixels = (page, positions, time = 1, alpha = false) => page.locator('#download').evaluate(async (link, { positions, time, alpha }) => {
   const video = document.createElement('video');
   video.muted = true;
   video.src = link.href;
@@ -37,8 +37,8 @@ const framePixels = (page, positions, time = 1) => page.locator('#download').eva
   canvas.height = video.videoHeight;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(video, 0, 0);
-  return positions.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
-}, { positions, time });
+  return positions.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, alpha ? 4 : 3)]);
+}, { positions, time, alpha });
 /** Video encoding shifts colors slightly. */
 const near = (actual, expected) => assert.ok(actual.every((value, i) => Math.abs(value - expected[i]) <= 12), `${actual} is not close to ${expected}`);
 
@@ -71,14 +71,15 @@ test('name formats appear after a successful import and reach the export', async
     const draw = CanvasRenderingContext2D.prototype.fillText;
     window.drawnNames = [];
     CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
-      window.drawnNames.push([this.canvas.width, text]);
+      window.drawnNames.push([this.canvas.isConnected, text]);
       return draw.call(this, text, ...args);
     };
   });
   await page.goto(home + 'fr/studio/');
   const format = value => page.locator(`input[name="name-format"][value="${value}"]`);
-  const drew = (width, name) => page.waitForFunction(([w, n]) => window.drawnNames.some(([pw, pn]) => pw === w && pn === n), [width, name]);
-  await drew(600, 'L. Fernández Ruiz');
+  const drew = (name, preview = true) => page.waitForFunction(([text, onPage]) =>
+    window.drawnNames.some(([connected, drawn]) => connected === onPage && drawn === text), [name, preview]);
+  await drew('L. VEGA');
   const example = page.locator('#score-example');
   const choices = page.locator('#name-format');
   assert.equal(await example.isVisible(), true);
@@ -88,16 +89,26 @@ test('name formats appear after a successful import and reach the export', async
   assert.equal(await example.isVisible(), false);
   assert.equal(await format('given').isChecked(), true);
   const player = page.locator('.player-name').first();
+  await page.check('[name=board-layout][value=player]');
+  await player.fill('Lucía Fernández Ruiz');
+  await drew('L. FERNÁNDEZ RUIZ');
   await player.fill('Émilie de Souza');
   await format('family').check();
-  await drew(600, 'Émilie D.');
+  await drew('ÉMILIE D.');
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
-  await drew(1200, 'Émilie D.');
+  await drew('ÉMILIE D.', false);
+  assert.equal(await page.locator('#download').evaluate(async link => {
+    const video = document.createElement('video');
+    video.src = link.href;
+    await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = reject; });
+    return video.videoHeight;
+  }), 360);
   await page.locator('#tab-board').click();
   await format('full').check();
-  await drew(600, 'Émilie de Souza');
+  await drew('ÉMILIE DE SOUZA');
   assert.equal(await page.locator('#download').getAttribute('href'), null);
   assert.equal(await player.inputValue(), 'Émilie de Souza');
   await page.locator('#replace-file').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{}') });
@@ -121,10 +132,10 @@ test('the preview draws score changes, and the download starts at the selected p
   const firstFrame = await board.evaluate(canvas => ({
     width: canvas.width,
     height: canvas.height,
-    panel: [...canvas.getContext('2d').getImageData(5, 65, 1, 1).data],
-    points: [...canvas.getContext('2d').getImageData(595, 65, 1, 1).data],
+    panel: [...canvas.getContext('2d').getImageData(10, 130, 1, 1).data],
+    points: [...canvas.getContext('2d').getImageData(1022, 130, 1, 1).data],
   }));
-  assert.deepEqual(firstFrame, { width: 600, height: 180, panel: [8, 56, 33, 255], points: [226, 239, 229, 255] });
+  assert.deepEqual(firstFrame, { width: 1032, height: 268, panel: [247, 245, 239, 255], points: [230, 204, 152, 255] });
   const pixels = () => board.evaluate(canvas => canvas.toDataURL());
   const initial = await pixels();
   await page.locator('#next-point').click();
@@ -136,6 +147,7 @@ test('the preview draws score changes, and the download starts at the selected p
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const downloadEvent = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -148,8 +160,8 @@ test('the preview draws score changes, and the download starts at the selected p
     const video = await input.getPrimaryVideoTrack();
     assert.ok(video);
     assert.equal(await video.getCodec(), 'avc');
-    assert.equal(await video.getDisplayWidth(), 1200);
-    assert.equal(await video.getDisplayHeight(), 360);
+    assert.equal(await video.getDisplayWidth(), 1032);
+    assert.equal(await video.getDisplayHeight(), 200);
     assert.equal(await input.computeDuration(), 25);
   } finally { input.dispose(); }
 });
@@ -173,6 +185,7 @@ test('a late trim keeps a steady frame rate and each rally on the match clock th
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, start);
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const saved = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -196,11 +209,129 @@ test('a late trim keeps a steady frame rate and each rally on the match clock th
     ]);
     assert.deepEqual(runs, [[630, 1 / 30]]);
     // The light points panel disappears when scoring ends.
-    const [before] = await framePixels(page, [[1190, 130]], 20.9);
-    const [end] = await framePixels(page, [[1190, 130]], 20.99);
-    near(before, [226, 239, 229]);
-    near(end, [8, 56, 33]);
+    const [before] = await framePixels(page, [[1022, 130]], 20.9);
+    const [end] = await framePixels(page, [[1022, 130]], 20.99);
+    near(before, [230, 204, 152]);
+    near(end, [51, 51, 51]);
   } finally { input.dispose(); }
+});
+
+test('theme, layout and flag visibility are remembered without changing the saved country', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  const style = page.locator('#board-style');
+  const flags = page.locator('#show-flags');
+  const country = page.locator('.player-flag').first();
+  const board = page.locator('#score-board');
+  await board.waitFor();
+  assert.deepEqual(await style.locator('option:enabled').allTextContents(), ['Ivoire & champagne', 'Carbone', 'PWT']);
+  assert.equal(await style.inputValue(), 'ivory');
+  assert.equal(await page.isChecked('[name=board-layout][value=team]'), true);
+  await style.selectOption('pwt');
+  await country.selectOption('CH');
+  await page.check('[name=board-layout][value=player]');
+  assert.equal(await board.getAttribute('height'), '428');
+  const preview = () => board.evaluate(canvas => canvas.toDataURL());
+  const withFlag = await preview();
+  await flags.uncheck();
+  assert.equal(await country.isVisible(), false);
+  assert.notEqual(await preview(), withFlag);
+  await page.reload();
+  await page.locator('#score-file').setInputFiles(fixture);
+  await board.waitFor();
+  assert.equal(await style.inputValue(), 'pwt');
+  assert.equal(await flags.isChecked(), false);
+  assert.equal(await board.getAttribute('height'), '428');
+  await flags.check();
+  assert.equal(await country.inputValue(), 'CH');
+  assert.equal(await preview(), withFlag);
+  await page.locator('#reset-colors').click();
+  assert.equal(await style.inputValue(), 'ivory');
+  assert.equal(await board.getAttribute('height'), '428');
+});
+
+test('partners from the same country share a flag only when sharing a line', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#try-demo').click();
+  const preview = () => page.locator('#score-board').evaluate(canvas => canvas.toDataURL());
+  const partner = page.locator('.player-flag').nth(1);
+  await partner.selectOption('');
+  const firstFlag = await preview();
+  await partner.selectOption('FR');
+  assert.equal(await preview(), firstFlag);
+  await page.check('[name=board-layout][value=player]');
+  const bothFlags = await preview();
+  await partner.selectOption('');
+  assert.notEqual(await preview(), bothFlags);
+});
+
+test('legacy color preferences keep custom colors and name format', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => localStorage.setItem('pwt-studio.appearance', JSON.stringify({
+    panel: '#112b53', points: '#79e1e5', format: 'full', marker: 'dot',
+  })));
+  await page.goto(home + 'en/studio/');
+  await page.locator('#try-demo').click();
+  assert.equal(await page.locator('#board-style').inputValue(), 'custom');
+  assert.equal(await page.locator('#panel-color').inputValue(), '#112b53');
+  assert.equal(await page.locator('#points-color').inputValue(), '#79e1e5');
+  assert.ok(await page.isChecked('[name=name-format][value=full]'));
+  assert.ok(await page.isChecked('[name=board-layout][value=team]'));
+  assert.ok(await page.isChecked('#show-flags'));
+  assert.equal(await page.locator('[name=service-marker]').count(), 0);
+  await page.uncheck('#show-flags');
+  assert.equal(await page.evaluate(() => 'marker' in JSON.parse(localStorage.getItem('pwt-studio.appearance'))), false);
+});
+
+test('the gold PWT logo stays before the score for either server or a serving pair', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => localStorage.setItem('pwt-studio.appearance', JSON.stringify({
+    panel: '#f7f5ef', points: '#e6cc98', marker: 'name',
+  })));
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#score-file').setInputFiles(fixture);
+  await page.locator('.player-name').nth(0).fill('Martin');
+  await page.locator('.player-name').nth(1).fill('Vega');
+  const board = page.locator('#score-board');
+  const markers = () => board.evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    let gold = 0, logo = 0, logoY = 0;
+    const area = ctx.getImageData(0, 0, 812, (canvas.height - 68) / 2);
+    for (let i = 0; i < area.data.length; i += 4) {
+      const x = (i / 4 % area.width) / 2;
+      const [r, g, b] = area.data.subarray(i, i + 3);
+      if (r === 128 && g === 84 && b === 0) gold = Math.max(gold, x);
+      if (r === 160 && g === 109 && b === 16) {
+        logo = Math.max(logo, x);
+        logoY = Math.floor(i / 4 / area.width) / 2;
+      }
+    }
+    return { gold, logo, logoY };
+  });
+  assert.deepEqual(await markers(), { gold: 0, logo: 0, logoY: 0 });
+  await page.locator('.service-settings summary').click();
+  const order = page.locator('.service-set').first().locator('select');
+  await order.first().selectOption('A');
+  const pair = await markers();
+  assert.equal(pair.gold, 0);
+  assert.ok(pair.logo > 389 && pair.logo < 395);
+  for (const layout of ['team', 'player']) {
+    await page.check(`[name=board-layout][value=${layout}]`);
+    for (const slot of ['1', '2']) {
+      await order.nth(1).selectOption(slot);
+      const { gold, logo, logoY } = await markers();
+      assert.ok(Math.abs(logo - pair.logo) <= 1);
+      assert.ok(gold > 50);
+      if (layout === 'team') assert.equal(gold < 150, slot === '1');
+      else assert.equal(logoY < 45, slot === '1');
+    }
+  }
 });
 
 test('chosen colors reach the preview and the exported scoreboard, and can be reset', async t => {
@@ -210,7 +341,7 @@ test('chosen colors reach the preview and the exported scoreboard, and can be re
   await page.locator('#score-file').setInputFiles(fixture);
   const board = page.locator('#score-board');
   await board.waitFor({ state: 'visible' });
-  const colors = () => board.evaluate(canvas => [5, 595].map(x => [...canvas.getContext('2d').getImageData(x, 65, 1, 1).data.slice(0, 3)]));
+  const colors = () => board.evaluate(canvas => [10, 1022].map(x => [...canvas.getContext('2d').getImageData(x, 130, 1, 1).data.slice(0, 3)]));
   const standard = await colors();
   await page.locator('#panel-color').fill('#ffffff');
   await page.locator('#points-color').fill('#202080');
@@ -219,7 +350,7 @@ test('chosen colors reach the preview and the exported scoreboard, and can be re
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
-  const exported = await framePixels(page, [[10, 130], [1190, 130]]);
+  const exported = await framePixels(page, [[10, 130], [1022, 130]]);
   near(exported[0], [255, 255, 255]);
   near(exported[1], [32, 32, 128]);
 
@@ -249,20 +380,95 @@ test('marks set at the current point select the part to export, and a mark past 
   assert.match(await page.locator('#export-duration').textContent(), /0:05/);
 });
 
-test('a synced clip becomes a finished vertical video with the score drawn on it', async t => {
+test('the tab follows the service team and deciding rule, with no permanent header', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text, ...args) {
+      if (this.canvas.id === 'score-board') {
+        window.boardText ??= [];
+        window.boardText.push(text);
+      }
+      return fillText.call(this, text, ...args);
+    };
+  });
+  await page.goto(home + 'fr/studio/');
+  const data = JSON.parse(await readFile(fixture, 'utf8'));
+  data.initial.points = [2, 3];
+  data.pointRule = 'GOLDEN_POINT';
+  data.points[0].scoreAfter = { ...data.initial, points: [3, 3], decidingPoint: true };
+  data.points.length = 1;
+  const load = async (input, name) => {
+    await page.locator(input).setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
+    await page.locator('#file-name').filter({ hasText: name }).waitFor();
+  };
+  await load('#score-file', 'golden.json');
+  const text = () => page.evaluate(() => window.boardText.slice(-3));
+  await page.locator('.service-settings summary').click();
+  const first = page.locator('.service-set select').first();
+  await first.selectOption('A');
+  assert.deepEqual(await text(), ['30', '40', 'BREAK POINT']);
+  assert.match(await page.locator('#score-description').textContent(), /^Balle de break/);
+  assert.match(await page.locator('#playhead').getAttribute('aria-valuetext'), /Balle de break/);
+  await first.selectOption('B');
+  assert.deepEqual(await text(), ['0', '30', '40']);
+  await page.locator('#next-point').click();
+  assert.deepEqual(await text(), ['GP', 'GP', 'GOLDEN POINT']);
+  data.pointRule = 'STAR_POINT';
+  await load('#replace-file', 'star.json');
+  await page.locator('#next-point').click();
+  assert.deepEqual(await text(), ['SP', 'SP', 'STAR POINT']);
+  assert.doesNotMatch(await page.locator('#playhead').getAttribute('aria-valuetext'), /SP–SP/);
+});
+
+test('a tie-break tab appears and clears in the preview, standalone MP4 and finished video', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
   await page.goto(home + 'en/studio/');
-  await page.locator('#score-file').setInputFiles(fixture);
+  const data = JSON.parse(await readFile(fixture, 'utf8'));
+  const tie = a => ({ sets: [[6, 4], [6, 6]], points: [a, 6], tieBreak: true, decidingPoint: false });
+  data.initial = tie(5);
+  const end = { sets: [[6, 4], [7, 6]], points: null, tieBreak: false, decidingPoint: false };
+  data.points = data.points.map(({ id, atMs }, i) => ({ id, atMs, winner: 'A', scoreAfter: [tie(6), tie(7), end][i] }));
+  data.serviceOrders = [{ set: 2, firstTeam: 'A', firstA: 1, firstB: 2 }];
+  await page.locator('#score-file').setInputFiles({ name: 'tie.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(data)) });
   await page.locator('#export-kind').waitFor();
   assert.equal(await page.locator('input[value="scoreboard"]').isChecked(), true);
+  const board = page.locator('#score-board');
+  const description = page.locator('#score-description');
+  const geometry = () => board.evaluate(canvas => [
+    canvas.height, canvas.getContext('2d').getImageData(600, canvas.height - 16, 1, 1).data[3],
+  ]);
+  assert.match(await description.textContent(), /^Set point/);
+  assert.deepEqual(await geometry(), [268, 0]);
+  await page.locator('input[value="finished"]').check();
+  assert.deepEqual(await geometry(), [268, 0]);
+  await page.locator('#next-point').click();
+  assert.deepEqual(await geometry(), [200, 255]);
+  await page.locator('#next-point').click();
+  assert.match(await description.textContent(), /^Match point/);
+  assert.deepEqual(await geometry(), [268, 0]);
+  await page.locator('#next-point').click();
+  assert.doesNotMatch(await description.textContent(), /Match point|Serving/);
+  assert.deepEqual(await geometry(), [200, 255]);
+  for (let i = 0; i < 3; i++) await page.locator('#previous-point').click();
+  await page.locator('input[value="scoreboard"]').check();
+  assert.deepEqual(await geometry(), [268, 0]);
 
   // Studio's own export is a valid landscape clip: 30 seconds, no sound.
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
+  assert.deepEqual(await geometry(), [200, 255]);
   await page.locator('#generate').click();
   const clipEvent = page.waitForEvent('download');
   await page.locator('#download').click();
   const clip = await (await clipEvent).path();
+  const tab = [[16, 176], [600, 176]];
+  const [label, beside] = await framePixels(page, tab);
+  near(label, [247, 245, 239]);
+  near(beside, [51, 51, 51]);
+  near((await framePixels(page, tab, 6))[1], [247, 245, 239]);
   await page.locator('#tab-sync').click();
   await page.locator('#clip-file').setInputFiles({ name: 'clip.mp4', mimeType: 'video/mp4', buffer: await readFile(clip) });
   await page.locator('#video-format').waitFor({ state: 'visible' });
@@ -280,10 +486,18 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state: 'visible' });
-  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 120], [18, 120], [496, 120]]);
+  const [outside, inside, rightOfBoard] = await framePixels(page, [[6, 60], [18, 60], [430, 60]]);
   near(outside, [0, 0, 0]);
-  near(inside, [8, 56, 33]);
+  near(inside, [247, 245, 239]);
   near(rightOfBoard, [0, 0, 0]);
+  const underScore = [[18, 104], [290, 104]];
+  const [setPoint, court] = await framePixels(page, underScore);
+  near(setPoint, [247, 245, 239]);
+  near(court, [0, 0, 0]);
+  for (const [time, visible] of [[6, false], [16, true], [26, false]]) {
+    const [below] = await framePixels(page, underScore, time);
+    near(below, visible ? [247, 245, 239] : [0, 0, 0]);
+  }
 
   await page.locator('#tab-sync').click();
   await page.locator('input[value="vertical"]').check();
@@ -311,6 +525,63 @@ test('a synced clip becomes a finished vertical video with the score drawn on it
   assert.equal((await overlayEvent).suggestedFilename(), 'scoreboard-overlay.mp4');
 });
 
+test('a WebM export keeps the court visible beside and between break point tabs', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#try-demo').click();
+  await page.locator('#tab-export').click();
+  assert.equal(await page.inputValue('#overlay-format'), 'webm');
+  await page.locator('#generate').click();
+  await page.waitForSelector('#download:visible, #studio-status.error');
+  assert.equal(await page.locator('#studio-status.error').count(), 0, await page.locator('#studio-status').textContent());
+  assert.match(await page.locator('#download').innerText(), /WebM/);
+  const event = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const download = await event;
+  assert.equal(download.suggestedFilename(), 'bandeau-score.webm');
+  const input = new Input({ formats: [WEBM], source: new BufferSource(await readFile(await download.path())) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    assert.equal(await track.getCodec(), 'vp9');
+    assert.deepEqual([await track.getDisplayWidth(), await track.getDisplayHeight()], [1032, 268]);
+    let frames = 0;
+    for await (const packet of new EncodedPacketSink(track).packets()) {
+      assert.ok(packet.sideData.alpha?.length);
+      assert.ok(Math.abs(packet.timestamp - frames / 30) < 0.001);
+      frames++;
+    }
+    assert.equal(frames, 180 * 30);
+  } finally { input.dispose(); }
+  const sample = [[8, 24], [16, 236], [600, 236]];
+  // Decode repeated groups and each change between the tab and a clear background.
+  for (const [time, visible] of [[1, true], [7, true], [9, false], [26, true], [38, false]]) {
+    const [panel, tab, beside] = await framePixels(page, sample, time, true);
+    near(panel, [247, 245, 239, 255]);
+    if (visible) near(tab, [247, 245, 239, 255]);
+    else assert.ok(tab[3] < 5, String(tab));
+    assert.ok(beside[3] < 5, String(beside));
+  }
+  await page.selectOption('#overlay-format', 'mp4');
+  assert.equal(await page.locator('#download').getAttribute('href'), null);
+});
+
+test('a browser without VP9 keeps the standalone MP4 available', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const check = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+    VideoEncoder.isConfigSupported = config => config.codec.startsWith('vp09')
+      ? Promise.resolve({ supported: false }) : check(config);
+  });
+  await page.goto(home + 'en/studio/');
+  await page.locator('#try-demo').click();
+  await page.locator('#tab-export').click();
+  assert.equal(await page.inputValue('#overlay-format'), 'mp4');
+  assert.equal(await page.locator('#overlay-format option[value=webm]').isDisabled(), true);
+  assert.ok(await page.locator('#generate').isEnabled());
+});
+
 test('a browser without an encoder can preview the score and explains why export is unavailable', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -336,13 +607,23 @@ test('player flags and the recorded or manually supplied server reach the MP4 an
   await page.locator('.player-flag').nth(1).selectOption('FR');
   const description = page.locator('#score-description');
   assert.match(await description.textContent(), /Serving · Fernández Ruiz/);
+  const flagX = await page.locator('#score-board').evaluate(canvas => {
+    const ctx = canvas.getContext('2d');
+    ctx.font = '700 24px Arial, sans-serif';
+    return Math.round(12 + ctx.measureText('A1').width + ctx.measureText(' / ').width);
+  });
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state:'visible' });
-  const [ball, flag] = await framePixels(page, [[866,176],[46,175]]);
-  near(ball,[222,245,127]);
-  near(flag,[255,255,255]);
+  const [logo, blue, white, red] = await framePixels(page, [
+    [746, 46], ...[4, 12, 20].map(dx => [(flagX + dx) * 2, 50]),
+  ]);
+  assert.ok(logo[0] > logo[2] + 85 && logo[1] < 160, String(logo));
+  assert.ok(blue[2] > blue[0] + 70 && red[0] > red[1] + 70);
+  near(white, [255, 255, 255]);
 
+  await page.locator('#tab-board').click();
   await page.locator('#replace-file').setInputFiles(fixture);
   await page.locator('#file-name').filter({ hasText: 'video_score_v1.json' }).waitFor();
   assert.equal(await player.inputValue(), '');
@@ -374,7 +655,7 @@ test('the flag list suggests likely countries, names home nations and remembers 
   assert.equal(await flag.nth(1).locator('option[value="GB-SCT"]').last().textContent(), 'Écosse');
   assert.equal(await flag.nth(1).locator('option[value="PC"], option[value="AQ"]').count(), 0);
 
-  // The country name starts after the round flag, whatever the browser does with native lists.
+  // The country name starts after the rectangular flag, whatever the browser does with native lists.
   await flag.nth(0).selectOption('JP');
   const [iconRight, textLeft] = await flag.nth(0).evaluate(select => [
     select.previousElementSibling.getBoundingClientRect().right,
@@ -480,6 +761,7 @@ test('long finished videos stream to a local file, with a device fallback and at
   await page.locator('#next-point').click();
   await page.locator('#end-here').click();
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const event = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -540,8 +822,9 @@ test('a bad replacement keeps the sync, trim, appearance and ready download', as
   t.after(() => page.close());
   await page.goto(home + 'fr/studio/');
   await page.locator('#try-demo').click();
-  await page.locator('.presets button').nth(1).click();
+  await page.locator('#board-style').selectOption('carbon');
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const event = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -572,7 +855,7 @@ test('a bad replacement keeps the sync, trim, appearance and ready download', as
   await page.reload();
   await page.locator('#score-file').setInputFiles(fixture);
   await page.locator('#score-board').waitFor();
-  assert.equal(await page.locator('#panel-color').inputValue(), '#112b53');
+  assert.equal(await page.locator('#panel-color').inputValue(), '#15181d');
   assert.equal(await page.locator('.player-name').first().inputValue(), '');
 });
 
@@ -587,11 +870,14 @@ test('the loaded editor works offline when the browser blocks saved preferences'
   await page.context().setOffline(true);
   await page.locator('#score-file').setInputFiles(fixture);
   await page.locator('.player-name').first().fill('Camille');
-  await page.locator('.presets button').nth(2).click();
+  await page.locator('#board-style').selectOption('pwt');
   await page.locator('#tab-export').click();
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
   assert.match(await page.locator('#download').getAttribute('href'), /^blob:/);
+  const [panel, points] = await framePixels(page, [[10, 50], [1022, 50]]);
+  near(panel, [8, 56, 33]);
+  near(points, [226, 239, 229]);
 });
 
 test('the start actions, magnifier and editor fit all six languages at phone width', async t => {

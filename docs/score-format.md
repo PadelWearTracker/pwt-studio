@@ -23,4 +23,4 @@ Points can also include `actor` (`A1`, `A2`, `B1` or `B2`) and `outcome` togethe
 
 Each board has a `sets` array with one to three pairs of game counts, the booleans `tieBreak` and `decidingPoint`, and `points`. Ordinary points are a pair of counts from 0 to 4, displayed as 0, 15, 30, 40 and AD. Tie-break points are a pair of numeric counts. A completed board may use `null` for points.
 
-Studio displays the supplied board for each point. Selecting a starting point makes its score the first frame and its timestamp zero in the MP4. If there is no recorded time after the last point, the renderer holds the final score for two seconds.
+Studio displays the supplied board for each point. Selecting a starting point makes its score the first frame and its timestamp zero in the exported video. If there is no recorded time after the last point, the renderer holds the final score for two seconds.
