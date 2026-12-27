@@ -164,7 +164,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
         <p class="hint" id="recap-unavailable">{message(language, 'studio.noCurves')}</p>
         <div class="actions">
           <button type="button" class="button" id="recap-video">{message(language, 'studio.recapVideo')}</button>
-          <a id="recap-download" class="button" hidden>{message(language, 'studio.download')}</a>
+          <a id="recap-download" class="button" hidden>{message(language, 'studio.download', 'MP4')}</a>
           <a id="recap-png" class="button secondary" download>PNG · 4K</a>
         </div>
         <progress id="recap-progress" max="1" value="0" aria-label={message(language, 'studio.working')} hidden></progress>
@@ -329,7 +329,15 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
           <p class="hint" id="save-hint" hidden>{message(language, 'studio.saveHint')}</p>
           <p class="hint">{message(language, 'studio.finishedHint')}</p>
         </div>
-        <p class="hint" id="overlay-hint">{message(language, 'studio.scoreboardHint')}</p>
+        <div id="overlay-options">
+          <label class="select-field">{message(language, 'studio.overlayFormat')}
+            <select id="overlay-format">
+              <option value="webm">{message(language, 'studio.transparent')}</option>
+              <option value="mp4">{message(language, 'studio.opaque')}</option>
+            </select>
+          </label>
+          <p class="hint" id="overlay-hint">{message(language, 'studio.alphaHint')}</p>
+        </div>
         <button class="text-link" type="button" id="export-sync" data-next="sync" hidden>{message(language, 'studio.tab.sync')}</button>
         <output id="export-duration"></output>
         <p id="export-note" class="hint" role="status"></p>
@@ -338,7 +346,8 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
           <button id="generate" class="button" type="button"><span id="generate-scoreboard">{message(language, 'studio.generate')}</span><span id="generate-finished" hidden>{message(language, 'studio.generateFinished')}</span></button>
           <button id="cancel-export" class="button secondary" type="button" hidden>{message(language, 'studio.cancel')}</button>
           <button id="share-video" class="button" type="button" hidden>{message(language, 'studio.share')}</button>
-          <a id="download" class="button" hidden>{message(language, 'studio.download')}</a>
+          <a id="download" class="button" hidden data-mp4={message(language, 'studio.download', 'MP4')}
+            data-webm={message(language, 'studio.download', 'WebM')}></a>
         </div>
         <progress id="export-progress" max="1" value="0" aria-label={message(language, 'studio.working')} hidden></progress>
         <span id="percent"></span>
@@ -346,6 +355,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
         <div id="edit-help" hidden>
           <h3>{message(language, 'studio.editor')}</h3>
           <p id="manual-help">{message(language, 'studio.editHint')}</p>
+          <p id="webm-help" hidden>{message(language, 'studio.alphaEdit')}</p>
           <p id="synced-help" hidden>{syncedBefore}<span id="overlay-start"></span>{syncedAfter}</p>
         </div>
         <div id="placement">

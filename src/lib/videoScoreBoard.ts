@@ -6,6 +6,7 @@ import { panelWidth } from './videoFormats';
 import { nextServer, pointLabel, scoreMoment, type Board, type ServiceOrder } from './videoScore';
 
 export const panelHeight = (style: BoardStyle) => style.layout === 'player' ? 180 : 100;
+export const tabHeight = 34;
 const pointsWidth = 68, setWidth = 42;
 
 // Both canonical paths are bundled so the first frame and offline exports have them.
@@ -115,15 +116,16 @@ function drawTeams(ctx: CanvasRenderingContext2D, roster: Roster, server: Return
 
 export function drawBoard(
   canvas: HTMLCanvasElement, state: Board, roster: Roster, matchFormat: string | undefined,
-  style: BoardStyle = defaultBoardStyle, opaque = false,
+  style: BoardStyle = defaultBoardStyle, mode: 'video' | 'webm' | 'mp4' = 'video',
 ) {
   const server = nextServer(state, roster.orders);
   const moment = scoreMoment(state, matchFormat, server?.team);
-  // A finished clip can show the court around the tab. A standalone AVC frame
-  // is opaque and fixed-size, so fit its tab inside the bottom of the rectangle.
-  const tabHeight = moment ? (opaque ? 26 : 34) : 0;
-  const height = panelHeight(style) - (opaque ? tabHeight : 0);
-  const total = height + tabHeight;
+  // Both standalone formats need a fixed frame. WebM keeps space below the
+  // board transparent between announcements. AVC fits the tab inside the panel.
+  const opaque = mode === 'mp4';
+  const tab = opaque ? 26 : tabHeight;
+  const height = panelHeight(style) - (opaque && moment ? tab : 0);
+  const total = height + (moment || mode === 'webm' ? tab : 0);
   const pixels = Math.round(canvas.width * total / panelWidth);
   if (canvas.height !== pixels) canvas.height = pixels;
   const ctx = canvas.getContext('2d');
@@ -137,6 +139,7 @@ export function drawBoard(
   const pointsLeft = live ? panelWidth - pointsWidth : panelWidth;
   const setsLeft = pointsLeft - state.sets.length * setWidth;
 
+  if (!opaque && total > height) ctx.clearRect(0, height, panelWidth, tab);
   ctx.fillStyle = panel;
   ctx.fillRect(0, 0, panelWidth, height);
   ctx.fillStyle = colors.divider;
@@ -181,18 +184,16 @@ export function drawBoard(
     const width = Math.ceil(ctx.measureText(text).width) + (opaque ? 36 : 48);
     if (opaque) {
       ctx.fillStyle = sets;
-      ctx.fillRect(0, height, panelWidth, tabHeight);
-    } else {
-      ctx.clearRect(0, height, panelWidth, tabHeight);
+      ctx.fillRect(0, height, panelWidth, tab);
     }
     ctx.fillStyle = colors.tab;
     ctx.beginPath();
-    ctx.roundRect(0, height, width, tabHeight, opaque ? 0 : [0, 0, 5, 5]);
+    ctx.roundRect(0, height, width, tab, opaque ? 0 : [0, 0, 5, 5]);
     ctx.fill();
     ctx.fillStyle = mix(colors.tab, colors.tabInk, .23);
     ctx.fillRect(0, height, width, 1);
     ctx.fillStyle = colors.tabInk;
-    ctx.fillText(text, width / 2, height + tabHeight / 2 + 1);
+    ctx.fillText(text, width / 2, height + tab / 2 + 1);
     ctx.restore();
   }
 }

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
 import { preview } from 'astro';
 import {
-  BufferSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output,
+  BufferSource, BufferTarget, EncodedPacketSink, EncodedVideoPacketSource, Input, MP4, Mp4OutputFormat, Output, WEBM,
 } from 'mediabunny';
 import { chromium } from 'playwright-core';
 
@@ -25,7 +25,7 @@ after(async () => {
 });
 
 /** Colors at the given positions in the video offered for download. */
-const framePixels = (page, positions, time = 1) => page.locator('#download').evaluate(async (link, { positions, time }) => {
+const framePixels = (page, positions, time = 1, alpha = false) => page.locator('#download').evaluate(async (link, { positions, time, alpha }) => {
   const video = document.createElement('video');
   video.muted = true;
   video.src = link.href;
@@ -37,8 +37,8 @@ const framePixels = (page, positions, time = 1) => page.locator('#download').eva
   canvas.height = video.videoHeight;
   const ctx = canvas.getContext('2d');
   ctx.drawImage(video, 0, 0);
-  return positions.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, 3)]);
-}, { positions, time });
+  return positions.map(([x, y]) => [...ctx.getImageData(x, y, 1, 1).data.slice(0, alpha ? 4 : 3)]);
+}, { positions, time, alpha });
 /** Video encoding shifts colors slightly. */
 const near = (actual, expected) => assert.ok(actual.every((value, i) => Math.abs(value - expected[i]) <= 12), `${actual} is not close to ${expected}`);
 
@@ -96,6 +96,7 @@ test('name formats appear after a successful import and reach the export', async
   await format('family').check();
   await drew('ÉMILIE D.');
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   await page.locator('#download').waitFor();
   await drew('ÉMILIE D.', false);
@@ -134,7 +135,7 @@ test('the preview draws score changes, and the download starts at the selected p
     panel: [...canvas.getContext('2d').getImageData(10, 130, 1, 1).data],
     points: [...canvas.getContext('2d').getImageData(1022, 130, 1, 1).data],
   }));
-  assert.deepEqual(firstFrame, { width: 1032, height: 200, panel: [247, 245, 239, 255], points: [230, 204, 152, 255] });
+  assert.deepEqual(firstFrame, { width: 1032, height: 268, panel: [247, 245, 239, 255], points: [230, 204, 152, 255] });
   const pixels = () => board.evaluate(canvas => canvas.toDataURL());
   const initial = await pixels();
   await page.locator('#next-point').click();
@@ -146,6 +147,7 @@ test('the preview draws score changes, and the download starts at the selected p
     input.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const downloadEvent = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -183,6 +185,7 @@ test('a late trim keeps a steady frame rate and each rally on the match clock th
     input.dispatchEvent(new Event('input', { bubbles: true }));
   }, start);
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const saved = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -229,7 +232,7 @@ test('theme, layout and flag visibility are remembered without changing the save
   await style.selectOption('pwt');
   await country.selectOption('CH');
   await page.check('[name=board-layout][value=player]');
-  assert.equal(await board.getAttribute('height'), '360');
+  assert.equal(await board.getAttribute('height'), '428');
   const preview = () => board.evaluate(canvas => canvas.toDataURL());
   const withFlag = await preview();
   await flags.uncheck();
@@ -240,13 +243,13 @@ test('theme, layout and flag visibility are remembered without changing the save
   await board.waitFor();
   assert.equal(await style.inputValue(), 'pwt');
   assert.equal(await flags.isChecked(), false);
-  assert.equal(await board.getAttribute('height'), '360');
+  assert.equal(await board.getAttribute('height'), '428');
   await flags.check();
   assert.equal(await country.inputValue(), 'CH');
   assert.equal(await preview(), withFlag);
   await page.locator('#reset-colors').click();
   assert.equal(await style.inputValue(), 'ivory');
-  assert.equal(await board.getAttribute('height'), '360');
+  assert.equal(await board.getAttribute('height'), '428');
 });
 
 test('partners from the same country share a flag only when sharing a line', async t => {
@@ -299,7 +302,7 @@ test('the gold PWT logo stays before the score for either server or a serving pa
   const markers = () => board.evaluate(canvas => {
     const ctx = canvas.getContext('2d');
     let gold = 0, logo = 0, logoY = 0;
-    const area = ctx.getImageData(0, 0, 812, canvas.height / 2);
+    const area = ctx.getImageData(0, 0, 812, (canvas.height - 68) / 2);
     for (let i = 0; i < area.data.length; i += 4) {
       const x = (i / 4 % area.width) / 2;
       const [r, g, b] = area.data.subarray(i, i + 3);
@@ -438,7 +441,7 @@ test('a tie-break tab appears and clears in the preview, standalone MP4 and fini
     canvas.height, canvas.getContext('2d').getImageData(600, canvas.height - 16, 1, 1).data[3],
   ]);
   assert.match(await description.textContent(), /^Set point/);
-  assert.deepEqual(await geometry(), [200, 255]);
+  assert.deepEqual(await geometry(), [268, 0]);
   await page.locator('input[value="finished"]').check();
   assert.deepEqual(await geometry(), [268, 0]);
   await page.locator('#next-point').click();
@@ -451,10 +454,12 @@ test('a tie-break tab appears and clears in the preview, standalone MP4 and fini
   assert.deepEqual(await geometry(), [200, 255]);
   for (let i = 0; i < 3; i++) await page.locator('#previous-point').click();
   await page.locator('input[value="scoreboard"]').check();
-  assert.deepEqual(await geometry(), [200, 255]);
+  assert.deepEqual(await geometry(), [268, 0]);
 
   // Studio's own export is a valid landscape clip: 30 seconds, no sound.
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
+  assert.deepEqual(await geometry(), [200, 255]);
   await page.locator('#generate').click();
   const clipEvent = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -520,6 +525,63 @@ test('a tie-break tab appears and clears in the preview, standalone MP4 and fini
   assert.equal((await overlayEvent).suggestedFilename(), 'scoreboard-overlay.mp4');
 });
 
+test('a WebM export keeps the court visible beside and between break point tabs', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.locator('#try-demo').click();
+  await page.locator('#tab-export').click();
+  assert.equal(await page.inputValue('#overlay-format'), 'webm');
+  await page.locator('#generate').click();
+  await page.waitForSelector('#download:visible, #studio-status.error');
+  assert.equal(await page.locator('#studio-status.error').count(), 0, await page.locator('#studio-status').textContent());
+  assert.match(await page.locator('#download').innerText(), /WebM/);
+  const event = page.waitForEvent('download');
+  await page.locator('#download').click();
+  const download = await event;
+  assert.equal(download.suggestedFilename(), 'bandeau-score.webm');
+  const input = new Input({ formats: [WEBM], source: new BufferSource(await readFile(await download.path())) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    assert.equal(await track.getCodec(), 'vp9');
+    assert.deepEqual([await track.getDisplayWidth(), await track.getDisplayHeight()], [1032, 268]);
+    let frames = 0;
+    for await (const packet of new EncodedPacketSink(track).packets()) {
+      assert.ok(packet.sideData.alpha?.length);
+      assert.ok(Math.abs(packet.timestamp - frames / 30) < 0.001);
+      frames++;
+    }
+    assert.equal(frames, 180 * 30);
+  } finally { input.dispose(); }
+  const sample = [[8, 24], [16, 236], [600, 236]];
+  // Decode repeated groups and each change between the tab and a clear background.
+  for (const [time, visible] of [[1, true], [7, true], [9, false], [26, true], [38, false]]) {
+    const [panel, tab, beside] = await framePixels(page, sample, time, true);
+    near(panel, [247, 245, 239, 255]);
+    if (visible) near(tab, [247, 245, 239, 255]);
+    else assert.ok(tab[3] < 5, String(tab));
+    assert.ok(beside[3] < 5, String(beside));
+  }
+  await page.selectOption('#overlay-format', 'mp4');
+  assert.equal(await page.locator('#download').getAttribute('href'), null);
+});
+
+test('a browser without VP9 keeps the standalone MP4 available', async t => {
+  const page = await browser.newPage();
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const check = VideoEncoder.isConfigSupported.bind(VideoEncoder);
+    VideoEncoder.isConfigSupported = config => config.codec.startsWith('vp09')
+      ? Promise.resolve({ supported: false }) : check(config);
+  });
+  await page.goto(home + 'en/studio/');
+  await page.locator('#try-demo').click();
+  await page.locator('#tab-export').click();
+  assert.equal(await page.inputValue('#overlay-format'), 'mp4');
+  assert.equal(await page.locator('#overlay-format option[value=webm]').isDisabled(), true);
+  assert.ok(await page.locator('#generate').isEnabled());
+});
+
 test('a browser without an encoder can preview the score and explains why export is unavailable', async t => {
   const page = await browser.newPage();
   t.after(() => page.close());
@@ -551,6 +613,7 @@ test('player flags and the recorded or manually supplied server reach the MP4 an
     return Math.round(12 + ctx.measureText('A1').width + ctx.measureText(' / ').width);
   });
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   await page.locator('#download').waitFor({ state:'visible' });
   const [logo, blue, white, red] = await framePixels(page, [
@@ -698,6 +761,7 @@ test('long finished videos stream to a local file, with a device fallback and at
   await page.locator('#next-point').click();
   await page.locator('#end-here').click();
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const event = page.waitForEvent('download');
   await page.locator('#download').click();
@@ -760,6 +824,7 @@ test('a bad replacement keeps the sync, trim, appearance and ready download', as
   await page.locator('#try-demo').click();
   await page.locator('#board-style').selectOption('carbon');
   await page.locator('#tab-export').click();
+  await page.selectOption('#overlay-format', 'mp4');
   await page.locator('#generate').click();
   const event = page.waitForEvent('download');
   await page.locator('#download').click();
