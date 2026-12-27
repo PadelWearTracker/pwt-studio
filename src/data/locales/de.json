@@ -134,6 +134,7 @@
   "studio.recapHint": "Fügen Sie jede Bilanz im Videoschnitt nach dem jeweiligen Satz ein. Die Grafik am Spielende zeigt die kumulierten Werte pro Person.",
   "studio.noCurves": "Die Grafik erfordert ein vollständiges Match mit Aktionen und Fehlerarten pro Person.",
   "studio.recapVideo": "MP4 erstellen · 8 s",
+  "studio.playerLevel": "Spielstärke",
   "studio.booking": "Buchung",
   "studio.tab.board": "Spielstand",
   "studio.tab.sync": "Abgleich",

@@ -15,6 +15,6 @@ export function completedMatch() {
     format: 'padelwear-score', version: 1, teams: ['A', 'B'], matchFormat: 'BEST_OF_THREE_TIEBREAK',
     pointRule: 'ADVANTAGE', timedMinutes: null, durationMs: 485000, initial, ruleChanges: [], points,
     serviceOrders: [{ set: 1, firstTeam: 'A' }],
-    matchInfo: { provider: 'PISTA', date: '2026-03-04', time: '18:30', venue: 'Club <local>' },
+    matchInfo: { provider: 'PISTA', date: '2026-03-04', time: '18:30', venue: 'Club <local>', playerLevels: { A1: 0, A2: 3.25, B2: 5.1 } },
   };
 }

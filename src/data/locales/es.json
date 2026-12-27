@@ -134,6 +134,7 @@
   "studio.recapHint": "Inserte cada resumen después del set correspondiente en su editor de vídeo. El gráfico final muestra el acumulado por jugador.",
   "studio.noCurves": "El gráfico requiere un partido completo con las acciones y los tipos de error de cada jugador.",
   "studio.recapVideo": "Crear MP4 · 8 s",
+  "studio.playerLevel": "Nivel",
   "studio.booking": "Reserva",
   "studio.tab.board": "Marcador",
   "studio.tab.sync": "Sincronizar",

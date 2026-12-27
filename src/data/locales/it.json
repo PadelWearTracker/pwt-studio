@@ -134,6 +134,7 @@
   "studio.recapHint": "Inserire ogni riepilogo dopo il relativo set in fase di montaggio. Il grafico finale mostra i totali progressivi per giocatore.",
   "studio.noCurves": "Per il grafico occorre una partita completa con azioni e tipi di errore per ogni giocatore.",
   "studio.recapVideo": "Creare MP4 · 8 s",
+  "studio.playerLevel": "Livello",
   "studio.booking": "Prenotazione",
   "studio.tab.board": "Tabellone",
   "studio.tab.sync": "Sincronizzare",

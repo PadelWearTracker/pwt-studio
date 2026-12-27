@@ -18,7 +18,7 @@ Choose **Finished video**, select a recording, and use the arrows to find a poin
 
 For a match with completed sets, open **Recaps** to save each 16:9 insert as a 4K PNG or an eight-second 1080p MP4. Insert each one after the corresponding set in your editor. The last chart shows each player's cumulative winners minus unforced errors at the end of each set. It requires a completed match with fully classified actions. A dash means the file lacks the data for that statistic. You can fill in the opening service team for each set to count break chances. Recaps use the full score regardless of video trims.
 
-The score file may include booking details from Playtomic or Pista. Review it before sharing. Studio keeps those details off the video.
+The score file may include booking details and assigned player levels from Playtomic or Pista. Review it before sharing. Studio keeps those details off the video.
 
 Studio remembers the watch wearer's name and flag, the name format and the scoreboard colors locally. The fictional example leaves your saved player details alone.
 

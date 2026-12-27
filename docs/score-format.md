@@ -17,7 +17,7 @@ The [synthetic example](../examples/video_score_v1.json) records three points ac
 
 Optional `serviceOrders` entries identify a set (1–3, unique) and its `firstTeam` (A or B). Optional `firstA` and `firstB` identify that pair's first server (1 or 2). A1 is the recorder, A2 the partner, B1 and B2 the two opponent rows. They use recorded left/right order unless a saved side change applies. Both actor and first server follow the same rows. An omitted player or order is unknown. Names and flags are entered in Studio.
 
-Optional `matchInfo` contains the booking `provider` (`PLAYTOMIC` or `PISTA`), local ISO `date` and `time`, and the saved `venue` (up to 500 UTF-16 code units). Omit unavailable fields. Studio keeps these details in the project summary, outside exported images and video.
+Optional `matchInfo` contains the booking `provider` (`PLAYTOMIC` or `PISTA`), local ISO `date` and `time`, and the saved `venue` (up to 500 UTF-16 code units). Omit unavailable fields. Optional `matchInfo.playerLevels` maps assigned player slots to their numeric levels from that provider, for example `{"A1":3.25,"B2":0}`. Each value is finite and non-negative. Zero is a known level. Omit unknown slots and omit the map if no levels are available. Levels follow the same stable player rows as point actors. Studio shows booking and level information locally, outside exported images and video.
 
 Points can also include `actor` (`A1`, `A2`, `B1` or `B2`) and `outcome` together. The actor belongs to the winning team for `WINNER`, and to the losing team for `UNFORCED`, `FORCED` or `ERROR` (an error of unknown type). Old points without both fields retain their team score. A missing annotation or unknown error type prevents an exact individual balance.
 

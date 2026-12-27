@@ -227,6 +227,9 @@ test('reject inconsistent player, outcome, and booking values', () => {
     f => f.points[0].actor = 'B1', f => f.points[1].outcome = 'OTHER', f => delete f.points[0].actor,
     f => f.matchInfo.date = '2025-02-29', f => f.matchInfo.time = '24:00', f => f.matchInfo.provider = 'X',
     f => f.matchInfo.venue = 'a'.repeat(501),
+    f => f.matchInfo.playerLevels = [], f => f.matchInfo.playerLevels.A1 = -1,
+    f => f.matchInfo.playerLevels.B3 = 4, f => f.matchInfo.playerLevels.B2 = '4.3',
+    f => f.matchInfo.playerLevels.A2 = null, f => delete f.matchInfo.provider,
   ]) {
     const file = completedMatch();
     change(file);
@@ -257,4 +260,13 @@ test('only a completed format unlocks the chart, including a nine-game set and t
   }
   nine.points.at(-1).scoreAfter.points = null;
   assert.deepEqual(recaps(nine)[1].balances, [[0, 0, 0, 0], [9, 9, -9, 0]]);
+});
+
+test('levels keep the source, assigned slots and known zero, and old bookings still load', () => {
+  const match = completedMatch();
+  match.matchInfo.provider = 'PLAYTOMIC';
+  match.matchInfo.playerLevels.B1 = 2.45;
+  assert.deepEqual(parseVideoScore(JSON.stringify(match)).matchInfo, match.matchInfo);
+  delete match.matchInfo.playerLevels;
+  assert.deepEqual(parseVideoScore(JSON.stringify(match)).matchInfo, match.matchInfo);
 });
