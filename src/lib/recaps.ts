@@ -1,6 +1,5 @@
-import { nextServer, type Actor, type ServiceOrder, type VideoScore } from './videoScore.ts';
+import { actors, nextServer, type ServiceOrder, type VideoScore } from './videoScore.ts';
 
-const actors: Actor[] = ['A1', 'A2', 'B1', 'B2'];
 type Pair = [number, number];
 type SetRecap = {
   set: number; games: Pair; duration: number; points: Pair;

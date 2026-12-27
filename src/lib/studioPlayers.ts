@@ -1,7 +1,7 @@
 import { flagCodes, flagColumns } from './flags';
 import { overlayName, type NameFormat } from './playerNames';
 import type { Roster } from './videoScoreBoard';
-import type { ServiceOrder, VideoScore } from './videoScore';
+import { actors, type ServiceOrder, type VideoScore } from './videoScore';
 
 // Countries where padel is played most, offered after the flags already chosen and the visitor's own country.
 const padelCountries = ['ES', 'AR', 'IT', 'FR', 'PT', 'BR', 'BE', 'NL', 'SE', 'GB'];
@@ -39,6 +39,8 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
   const fields = [...root.querySelectorAll<HTMLFieldSetElement>('.team')];
   const names = [...root.querySelectorAll<HTMLInputElement>('.player-name')];
   const flags = [...root.querySelectorAll<HTMLSelectElement>('.player-flag')];
+  const levels = [...root.querySelectorAll<HTMLElement>('.player-level')];
+  const number = new Intl.NumberFormat(language, { maximumSignificantDigits: 17 });
   const formats = [...root.querySelectorAll<HTMLInputElement>('input[name="name-format"]')];
   const displayName = (name: string) => overlayName(name, formats.find(option => option.checked)!.value as NameFormat);
   const setFields = [...root.querySelectorAll<HTMLFieldSetElement>('.service-set')];
@@ -122,6 +124,13 @@ export function setupPlayers(root: HTMLElement, language: string, changed: () =>
     reset(match: VideoScore, isDemo: boolean) {
       demo = isDemo;
       const recorder = loadRecorder();
+      // Imported levels belong to the match slots, never to the saved name or the video.
+      const ratings = match.matchInfo?.playerLevels;
+      levels.forEach((row, i) => {
+        const value = ratings?.[actors[i]];
+        row.hidden = !ratings || !Object.keys(ratings).length;
+        row.querySelector('span')!.textContent = value === undefined ? '—' : number.format(value);
+      });
       names.forEach((input, i) => { input.value = demo ? examplePlayers[i][0] : i === 0 ? recorder.name : ''; });
       flags.forEach((select, i) => { select.value = demo ? examplePlayers[i][1] : i === 0 ? recorder.flag : ''; });
       flags.forEach(showFlag);

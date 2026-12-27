@@ -134,6 +134,7 @@
   "studio.recapHint": "Insérez chaque bilan au montage après le set correspondant. Les courbes montrent le cumul par joueur en fin de match.",
   "studio.noCurves": "Les courbes nécessitent un match complet avec les actions et les types de faute de chaque joueur.",
   "studio.recapVideo": "Créer le MP4 · 8 s",
+  "studio.playerLevel": "Niveau",
   "studio.booking": "Réservation",
   "studio.tab.board": "Bandeau",
   "studio.tab.sync": "Synchronisation",

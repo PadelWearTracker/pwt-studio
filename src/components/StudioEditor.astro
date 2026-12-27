@@ -199,6 +199,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
               <span class="flag-icon" aria-hidden="true"></span>
               <select class="player-flag"><option value="">{message(language, 'studio.noFlag')}</option></select>
             </label>
+            <small class="player-level" hidden>{message(language, 'studio.playerLevel')} <span></span></small>
           </div>)}
         </fieldset>)}</div>
         <fieldset class="name-format" id="name-format">
@@ -376,6 +377,7 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   #score-example figcaption { display: flex; align-items: center; font-size: .9rem; color: var(--muted); justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; }
   .team, .service-set { border: 0; min-width: 0; padding: 0; margin: 0; }
   .team legend, .service-set legend { padding: 0; margin-bottom: .4rem; font-weight: 600; }
+  .player-level { grid-column: 1 / -1; color: var(--muted); font-variant-numeric: tabular-nums; }
   .player { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, .85fr); gap: .35rem; margin-bottom: .35rem; }
   /* Drawn arrow: Safari ignores the padding of a native list, which put the flag over the country name. */
   .studio select { appearance: none; box-sizing: border-box; width: 100%; min-width: 0; height: 44px; padding: 0 1.9rem 0 .65rem; font: inherit; font-weight: 400; text-overflow: ellipsis; color: #122e2a;

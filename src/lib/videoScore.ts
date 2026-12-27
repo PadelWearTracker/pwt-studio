@@ -3,12 +3,16 @@ export type Board = {
   sets: Pair[]; points: Pair | null; tieBreak: boolean; decidingPoint: boolean;
   pointKind?: 'AD1' | 'AD2' | 'SP' | 'GP';
 };
-export type Actor = 'A1' | 'A2' | 'B1' | 'B2';
+export const actors = ['A1', 'A2', 'B1', 'B2'] as const;
+export type Actor = typeof actors[number];
 type Point = {
   id: string; atMs: number; winner: 'A' | 'B'; scoreAfter: Board;
   actor?: Actor; outcome?: 'WINNER' | 'UNFORCED' | 'FORCED' | 'ERROR';
 };
-type MatchInfo = { provider?: 'PLAYTOMIC' | 'PISTA'; date?: string; time?: string; venue?: string };
+type MatchInfo = {
+  provider?: 'PLAYTOMIC' | 'PISTA'; date?: string; time?: string; venue?: string;
+  playerLevels?: Partial<Record<Actor, number>>;
+};
 type RuleChange = { atMs: number; afterPoints: number; pointRule: string };
 export type ServiceOrder = { set: number; firstTeam: 'A' | 'B'; firstA?: 1 | 2; firstB?: 1 | 2 };
 export type VideoScore = { matchInfo?: MatchInfo; matchFormat?: string; initial: Board; points: Point[]; durationMs: number | null; ruleChanges: RuleChange[]; serviceOrders: ServiceOrder[] };
@@ -66,6 +70,18 @@ export function parseVideoScore(text: string): VideoScore {
         (time !== undefined && (typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?$/.test(time))) ||
         (venue !== undefined && (typeof venue !== 'string' || !venue.trim() || venue.length > 500))) return invalid();
     matchInfo = { provider, date, time, venue };
+    const levels = v.matchInfo.playerLevels;
+    if (levels !== undefined) {
+      if (!provider || !object(levels) || Array.isArray(levels) ||
+          Object.keys(levels).some(key => !actors.some(actor => actor === key))) return invalid();
+      matchInfo.playerLevels = {};
+      for (const actor of actors) {
+        const value = levels[actor];
+        if (value === undefined) continue;
+        if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return invalid();
+        matchInfo.playerLevels[actor] = value;
+      }
+    }
   }
   const ids = new Set<string>();
   const points: Point[] = [];

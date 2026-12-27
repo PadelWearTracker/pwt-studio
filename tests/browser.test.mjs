@@ -627,6 +627,9 @@ test('set and final inserts work offline, keep venue off screen and reset with t
   await page.locator('#score-file').setInputFiles({
     name: 'two-sets.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(completedMatch())),
   });
+  const levels = page.locator('.player-level');
+  await levels.first().waitFor();
+  assert.deepEqual(await levels.allTextContents(), ['Niveau 0', 'Niveau 3,25', 'Niveau —', 'Niveau 5,1']);
   await page.locator('#tab-recaps').click();
   assert.match(await page.locator('#score-summary').innerText(), /Pista · 2026-03-04 · 18:30 · Club <local>/);
   assert.deepEqual(await page.locator('#recap-select option').allTextContents(),
@@ -637,7 +640,7 @@ test('set and final inserts work offline, keep venue off screen and reset with t
   await page.locator('#recap-select').selectOption({ index: 2 });
   const chart = await canvas.getAttribute('aria-label');
   assert.match(chart, /Set 1  ·  6–0 · Set 2  ·  6–0/);
-  assert.doesNotMatch(chart, /Club|Pista|Points gagnés/);
+  assert.doesNotMatch(chart, /Club|Pista|Points gagnés|Niveau|3,25/);
   const event = page.waitForEvent('download');
   await page.locator('#recap-png').click();
   const png = await readFile(await (await event).path());
@@ -657,6 +660,8 @@ test('set and final inserts work offline, keep venue off screen and reset with t
   } finally { input.dispose(); }
   await page.locator('#replace-file').setInputFiles(fixture);
   await page.locator('#tab-recaps').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.player-level:visible').count(), 0);
+  assert.doesNotMatch((await levels.allTextContents()).join(' '), /3,25|5,1/);
   assert.equal(await canvas.isVisible(), false);
   assert.doesNotMatch(await page.locator('#score-summary').innerText(), /Pista/);
 });
