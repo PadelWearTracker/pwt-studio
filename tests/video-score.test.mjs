@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { recaps } from '../src/lib/recaps.ts';
+import { completedMatch } from './completedMatch.mjs';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { gzipSync } from 'node:zlib';
@@ -177,4 +179,82 @@ test('service rotation uses the current set, honors team-only records and change
   for (const invalid of [[{set:1,firstTeam:'C'}], [{set:1,firstTeam:'A',firstA:0}], [orders[0],orders[0]]]) {
     assert.throws(() => parseVideoScore(JSON.stringify({...file,serviceOrders:invalid})));
   }
+});
+
+test('one table per set, one cumulative sample per player at each set end, no forced error penalty', () => {
+  const parsed = parseVideoScore(JSON.stringify(completedMatch()));
+  const [first, second, final] = recaps(parsed);
+  assert.deepEqual(first, { set: 1, duration: 240000, games: [6, 0], points: [24, 0],
+    breaks: { won: [3, 0], chances: [3, 0] }, winners: [12, 0], errors: [0, 6] });
+  assert.equal(second.duration, 240000);
+  assert.equal(second.breaks, undefined);
+  assert.deepEqual(recaps(parsed, [{ set: 2, firstTeam: 'B' }])[1].breaks, first.breaks);
+  assert.deepEqual(final, { duration: 485000, games: [[6, 0], [6, 0]],
+    balances: [[0, 0, 0, 0], [6, 6, -6, 0], [12, 12, -12, 0]] });
+  assert.deepEqual(parsed.matchInfo, completedMatch().matchInfo);
+  assert.equal(recaps({ ...parsed, points: parsed.points.slice(0, -1) }).length, 1);
+  assert.equal(recaps({ ...parsed, matchFormat: 'TIMED_GAMES' }).length, 0);
+});
+
+test('break opportunities count repeated advantages and deciding points, never a tie-break', () => {
+  const parsed = parseVideoScore(JSON.stringify(completedMatch()));
+  const states = parsed.points;
+  states[0].scoreAfter.points = [3, 3];
+  states[1].scoreAfter.points = [3, 4];
+  states[2].scoreAfter.points = [3, 3];
+  states[2].scoreAfter.decidingPoint = true;
+  states[6].scoreAfter.tieBreak = true;
+  assert.deepEqual(recaps(parsed)[0].breaks, { won: [2, 0], chances: [2, 2] });
+});
+
+test('old, partial and unclassified points never turn into invented zeros or a final chart', () => {
+  const file = completedMatch();
+  file.points[2].outcome = 'ERROR';
+  const cards = recaps(parseVideoScore(JSON.stringify(file)));
+  assert.equal(cards.length, 2);
+  assert.equal(cards[0].errors, undefined);
+  assert.deepEqual(cards[0].winners, [12, 0]);
+  for (const point of file.points) { delete point.actor; delete point.outcome; }
+  delete file.matchInfo;
+  const legacy = recaps(parseVideoScore(JSON.stringify(file)));
+  assert.equal(legacy.length, 2);
+  assert.equal(legacy[0].winners, undefined);
+  assert.deepEqual(legacy[1].points, [24, 0]);
+});
+
+test('reject inconsistent player, outcome, and booking values', () => {
+  for (const change of [
+    f => f.points[0].actor = 'B1', f => f.points[1].outcome = 'OTHER', f => delete f.points[0].actor,
+    f => f.matchInfo.date = '2025-02-29', f => f.matchInfo.time = '24:00', f => f.matchInfo.provider = 'X',
+    f => f.matchInfo.venue = 'a'.repeat(501),
+  ]) {
+    const file = completedMatch();
+    change(file);
+    assert.throws(() => parseVideoScore(JSON.stringify(file)), /invalid-score/);
+  }
+});
+
+test('only a completed format unlocks the chart, including a nine-game set and three full sets', () => {
+  const match = parseVideoScore(JSON.stringify(completedMatch()));
+  const third = structuredClone(match.points.slice(24));
+  match.matchFormat = 'THREE_FULL_SETS_TIEBREAK';
+  assert.equal(recaps(match).length, 2);
+  const boundary = match.points.at(-1).scoreAfter;
+  boundary.sets.push([0, 0]);
+  boundary.points = [0, 0];
+  for (const point of third) {
+    point.atMs += 240000;
+    point.scoreAfter.sets.unshift([6, 0]);
+  }
+  match.points.push(...third);
+  match.durationMs = 730000;
+  assert.deepEqual(recaps(match)[3].balances[3], [18, 18, -18, 0]);
+  const nine = parseVideoScore(JSON.stringify(completedMatch()));
+  nine.matchFormat = 'ONE_SET_NINE_GAMES';
+  nine.points = nine.points.slice(0, 36);
+  for (const point of nine.points.slice(23)) {
+    point.scoreAfter.sets = [[6 + point.scoreAfter.sets[1][0], 0]];
+  }
+  nine.points.at(-1).scoreAfter.points = null;
+  assert.deepEqual(recaps(nine)[1].balances, [[0, 0, 0, 0], [9, 9, -9, 0]]);
 });

@@ -1,3 +1,4 @@
+import { setupRecaps } from './studioRecaps';
 import { exampleMatch } from './studioDemo';
 import { setupAppearance } from './studioAppearance';
 import { localSavePicker, pickDestination } from './studioSave';
@@ -72,7 +73,12 @@ export function initStudio() {
   const editHelp = $('edit-help');
   const language = document.documentElement.lang;
   const boardLabels = { points: labels.shortPoints!, star: labels.star!, golden: labels.golden! };
-  const players = setupPlayers(root, language, () => { resetExport(); refresh(); });
+  const players = setupPlayers(root, language, () => {
+    resetExport();
+    if (match) cards.load(match);
+    refresh();
+  });
+  const cards = setupRecaps(root, () => players.roster);
   function drawExample() {
     const demo = exampleMatch();
     const player = ([name, country]: string[]) => ({ name: overlayName(name, defaultNameFormat), flag: flagCodes.indexOf(country) });
@@ -120,6 +126,8 @@ export function initStudio() {
   };
 
   function stage(id: string, focus = false) {
+    if (id === 'recaps') video.pause();
+    cards.stage(id === 'recaps');
     for (const tab of tabs) {
       const selected = tab.id === 'tab-' + id;
       tab.setAttribute('aria-pressed', String(selected));
@@ -360,15 +368,20 @@ export function initStudio() {
     fileName.textContent = name;
     const final = scoreAt(parsed, parsed.points.length).state;
     const length = recordedMs(parsed);
+    const info = parsed.matchInfo;
+    const provider = info?.provider === 'PLAYTOMIC' ? 'Playtomic' : info?.provider === 'PISTA' ? 'Pista' : undefined;
+    const booking = [provider, info?.date, info?.time, info?.venue].filter(Boolean).join(' · ');
     summary.textContent = [
       setsText(final),
       length === null ? null : durationText(length),
       parsed.points.length + ' ' + (parsed.points.length === 1 ? singlePoint : labels.points),
+      booking && labels.booking + ' · ' + booking,
     ].filter(Boolean).join(' · ');
     matchTime = 0;
     matchTrim = { startMs: 0, endMs: clipEndMs(parsed) };
     inDemo = data === null;
     players.reset(parsed, inDemo);
+    cards.load(parsed);
     kinds.find(option => option.value === 'scoreboard')!.checked = true;
     $('welcome').hidden = true;
     $('workspace').hidden = false;

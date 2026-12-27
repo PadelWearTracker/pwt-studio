@@ -23,7 +23,7 @@ const margins: { id: EdgeMargin; label: string }[] = [
 ];
 const { panel, points } = defaultBoardStyle;
 const presets = [defaultBoardStyle, { panel: '#112b53', points: '#79e1e5' }, { panel: '#292838', points: '#efed73' }, { panel: '#722844', points: '#ffe2cf' }];
-const sections = ['board', 'sync', 'trim', 'export'] as const;
+const sections = ['board', 'sync', 'trim', 'export', 'recaps'] as const;
 const slots = [['studio.recorder', 'studio.partner'], ['studio.opponentLeft', 'studio.opponentRight']] as const;
 // Flags without an ISO country code, so the browser cannot name them.
 const flagNames = {
@@ -54,9 +54,17 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   data-points={message(language, 'studio.points')}
   data-point={message(language, 'studio.point')}
   data-set={message(language, 'studio.set')}
+  data-set-end={message(language, 'studio.setEnd')}
+  data-match-end={message(language, 'studio.recapEnd')}
+  data-points-won={message(language, 'studio.pointsWon')}
+  data-breaks-won={message(language, 'studio.breaksWon')}
+  data-winners={message(language, 'studio.winners')}
+  data-errors={message(language, 'studio.errors')}
+  data-booking={message(language, 'studio.booking')}
   data-short-points={message(language, 'studio.shortPoints')}
   data-finished-ready={message(language, 'studio.finishedReady')}
   data-clip-unsupported={message(language, 'studio.clipUnsupported')}
+  data-cancel={message(language, 'studio.cancel')}
   data-canceled={message(language, 'studio.canceled')}
   data-no-sound={message(language, 'studio.noSound')}
   data-sync-first={message(language, 'studio.syncFirst')}
@@ -144,7 +152,24 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
       {sections.map((id, i) => <button type="button" id={`tab-${id}`} aria-controls={`panel-${id}`} aria-pressed={i === 0}>{message(language, `studio.tab.${id}`)}</button>)}
     </div>
     <div class="editor">
-      <div class="monitor">
+      <canvas id="recap-canvas" width="1920" height="1080" role="img" hidden></canvas>
+      <section class="step" id="panel-recaps" aria-labelledby="tab-recaps" hidden>
+        <h2>{message(language, 'studio.tab.recaps')}</h2>
+        <label class="select-field">
+          <span class="sr-only">{message(language, 'studio.tab.recaps')}</span>
+          <select id="recap-select"></select>
+        </label>
+        <p class="hint">{message(language, 'studio.recapHint')}</p>
+        <p class="hint" id="recap-unavailable">{message(language, 'studio.noCurves')}</p>
+        <div class="actions">
+          <button type="button" class="button" id="recap-video">{message(language, 'studio.recapVideo')}</button>
+          <a id="recap-download" class="button" hidden>{message(language, 'studio.download')}</a>
+          <a id="recap-png" class="button secondary" download>PNG · 4K</a>
+        </div>
+        <progress id="recap-progress" max="1" value="0" aria-label={message(language, 'studio.working')} hidden></progress>
+        <p id="recap-status" role="status"></p>
+      </section>
+      <div class="monitor" id="score-monitor">
         <div id="preview" class="preview">
           <video id="clip-video" controls playsinline preload="metadata" hidden></video>
           <canvas id="score-board" width="600" height="180" aria-hidden="true"></canvas>
@@ -372,6 +397,10 @@ const [syncedBefore, syncedAfter] = message(language, 'studio.syncedHelp', '\u00
   .colors label { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
   input[type=color] { flex: none; width: 3.25rem; height: 44px; padding: .25rem; border: 1px solid #758f85; border-radius: .35rem; background: white; cursor: pointer; }
   canvas { width: min(100%, 600px); margin: auto; height: auto; display: block; border-radius: .35rem; }
+  #recap-canvas { width: 100%; border-radius: .8rem; }
+  #recap-progress { width: 100%; margin-top: 1rem; accent-color: #16684f; }
+  #recap-status:empty { display: none; }
+  .summary { overflow-wrap: anywhere; }
   .preview.framed { position: relative; width: min(100%, 54vh * var(--ratio)); aspect-ratio: var(--frame); margin-inline: auto; overflow: hidden; border-radius: .35rem; background: black; }
   video { display: block; width: 100%; height: 100%; object-fit: var(--framing, contain); }
   .framed canvas, .guide canvas, .example canvas { position: absolute; left: var(--board-x); top: var(--board-y); width: var(--board-width); border-radius: 0; pointer-events: none; }

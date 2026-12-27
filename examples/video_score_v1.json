@@ -42,7 +42,9 @@
         ],
         "tieBreak": false,
         "decidingPoint": false
-      }
+      },
+      "actor": "A1",
+      "outcome": "WINNER"
     },
     {
       "id": "00000000-0000-4000-8000-000000000003",
@@ -61,7 +63,9 @@
         ],
         "tieBreak": false,
         "decidingPoint": false
-      }
+      },
+      "actor": "A2",
+      "outcome": "ERROR"
     },
     {
       "id": "00000000-0000-4000-8000-000000000004",
@@ -80,7 +84,9 @@
         ],
         "tieBreak": false,
         "decidingPoint": false
-      }
+      },
+      "actor": "A2",
+      "outcome": "ERROR"
     }
   ]
 }

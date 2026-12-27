@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { completedMatch } from './completedMatch.mjs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { after, before, test } from 'node:test';
@@ -616,4 +617,46 @@ test('the start actions, magnifier and editor fit all six languages at phone wid
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), language + ' ' + id);
     }
   }
+});
+
+test('set and final inserts work offline, keep venue off screen and reset with the file', async t => {
+  const page = await browser.newPage({ viewport: { width: 390, height: 840 } });
+  t.after(() => page.close());
+  await page.goto(home + 'fr/studio/');
+  await page.context().setOffline(true);
+  await page.locator('#score-file').setInputFiles({
+    name: 'two-sets.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(completedMatch())),
+  });
+  await page.locator('#tab-recaps').click();
+  assert.match(await page.locator('#score-summary').innerText(), /Pista · 2026-03-04 · 18:30 · Club <local>/);
+  assert.deepEqual(await page.locator('#recap-select option').allTextContents(),
+    ['Fin du set 1', 'Fin du set 2', 'Fin du match · Bilan individuel']);
+  const canvas = page.locator('#recap-canvas');
+  assert.match(await canvas.getAttribute('aria-label'), /Points gagnés · 24 · 0 · Balles de break converties · 3\/3 · 0\/0/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.locator('#recap-select').selectOption({ index: 2 });
+  const chart = await canvas.getAttribute('aria-label');
+  assert.match(chart, /Set 1  ·  6–0 · Set 2  ·  6–0/);
+  assert.doesNotMatch(chart, /Club|Pista|Points gagnés/);
+  const event = page.waitForEvent('download');
+  await page.locator('#recap-png').click();
+  const png = await readFile(await (await event).path());
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [3840, 2160]);
+  await page.locator('#recap-video').click();
+  await page.locator('#recap-download').waitFor({ timeout: 30000 });
+  const videoEvent = page.waitForEvent('download');
+  await page.locator('#recap-download').click();
+  const video = await videoEvent;
+  assert.equal(video.suggestedFilename(), 'pwt-match.mp4');
+  const input = new Input({ formats: [MP4], source: new BufferSource(await readFile(await video.path())) });
+  try {
+    const track = await input.getPrimaryVideoTrack();
+    assert.equal(await track.getDisplayWidth(), 1920);
+    assert.equal(await track.getDisplayHeight(), 1080);
+    assert.equal(await input.computeDuration(), 8);
+  } finally { input.dispose(); }
+  await page.locator('#replace-file').setInputFiles(fixture);
+  await page.locator('#tab-recaps').waitFor({ state: 'hidden' });
+  assert.equal(await canvas.isVisible(), false);
+  assert.doesNotMatch(await page.locator('#score-summary').innerText(), /Pista/);
 });

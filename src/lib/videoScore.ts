@@ -3,10 +3,15 @@ export type Board = {
   sets: Pair[]; points: Pair | null; tieBreak: boolean; decidingPoint: boolean;
   pointKind?: 'AD1' | 'AD2' | 'SP' | 'GP';
 };
-type Point = { id: string; atMs: number; winner: 'A' | 'B'; scoreAfter: Board };
+export type Actor = 'A1' | 'A2' | 'B1' | 'B2';
+type Point = {
+  id: string; atMs: number; winner: 'A' | 'B'; scoreAfter: Board;
+  actor?: Actor; outcome?: 'WINNER' | 'UNFORCED' | 'FORCED' | 'ERROR';
+};
+type MatchInfo = { provider?: 'PLAYTOMIC' | 'PISTA'; date?: string; time?: string; venue?: string };
 type RuleChange = { atMs: number; afterPoints: number; pointRule: string };
 export type ServiceOrder = { set: number; firstTeam: 'A' | 'B'; firstA?: 1 | 2; firstB?: 1 | 2 };
-export type VideoScore = { initial: Board; points: Point[]; durationMs: number | null; ruleChanges: RuleChange[]; serviceOrders: ServiceOrder[] };
+export type VideoScore = { matchInfo?: MatchInfo; matchFormat?: string; initial: Board; points: Point[]; durationMs: number | null; ruleChanges: RuleChange[]; serviceOrders: ServiceOrder[] };
 
 /** The next rally: each game advances the four-player order. In a tie-break the first turn is one point, then two. */
 export function nextServer(board: Board, orders: ServiceOrder[]) {
@@ -33,6 +38,15 @@ function board(v: unknown): v is Board {
     (v.points === null || (pair(v.points) && (v.tieBreak || v.points.every(p => p <= 4))));
 }
 
+function validDate(value: unknown): value is string {
+  if (typeof value !== 'string') return false;
+  const fields = /^([0-9]{4}|-[0-9]{4,9}|\+[0-9]{5,9})-(\d{2})-(\d{2})$/.exec(value);
+  if (!fields) return false;
+  const [, year, month, day] = fields.map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  return day > 0 && day <= [0,31,leap ? 29 : 28,31,30,31,30,31,31,30,31,30,31][month];
+}
+
 export function parseVideoScore(text: string): VideoScore {
   const v: unknown = JSON.parse(text);
   function invalid(): never { throw new Error('invalid-score'); }
@@ -43,6 +57,16 @@ export function parseVideoScore(text: string): VideoScore {
       !(v.matchFormat === 'TIMED_GAMES' ? natural(v.timedMinutes) && v.timedMinutes > 0 : v.timedMinutes === null) ||
       !(v.durationMs === null || natural(v.durationMs)) || !board(v.initial) ||
       !Array.isArray(v.points) || !Array.isArray(v.ruleChanges) || (!v.points.length && v.durationMs === null)) return invalid();
+  let matchInfo: MatchInfo | undefined;
+  if (v.matchInfo !== undefined) {
+    if (!object(v.matchInfo) || Array.isArray(v.matchInfo)) return invalid();
+    const { provider, date, time, venue } = v.matchInfo;
+    if ((provider !== undefined && provider !== 'PLAYTOMIC' && provider !== 'PISTA') ||
+        (date !== undefined && !validDate(date)) ||
+        (time !== undefined && (typeof time !== 'string' || !/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,9})?)?$/.test(time))) ||
+        (venue !== undefined && (typeof venue !== 'string' || !venue.trim() || venue.length > 500))) return invalid();
+    matchInfo = { provider, date, time, venue };
+  }
   const ids = new Set<string>();
   const points: Point[] = [];
   let previous = 0;
@@ -50,9 +74,15 @@ export function parseVideoScore(text: string): VideoScore {
     if (!object(p) || typeof p.id !== 'string' || !p.id || ids.has(p.id) || !natural(p.atMs) ||
         p.atMs < previous || (v.durationMs !== null && p.atMs > v.durationMs) ||
         (p.winner !== 'A' && p.winner !== 'B') || !board(p.scoreAfter)) return invalid();
+    const { actor, outcome } = p;
+    if (actor !== undefined || outcome !== undefined) {
+      if ((actor !== 'A1' && actor !== 'A2' && actor !== 'B1' && actor !== 'B2') ||
+          (outcome !== 'WINNER' && outcome !== 'ERROR' && outcome !== 'FORCED' && outcome !== 'UNFORCED') ||
+          (actor[0] === p.winner) !== (outcome === 'WINNER')) return invalid();
+    }
     ids.add(p.id);
     previous = p.atMs;
-    points.push({ id: p.id, atMs: p.atMs, winner: p.winner, scoreAfter: p.scoreAfter });
+    points.push({ actor, outcome, id: p.id, atMs: p.atMs, winner: p.winner, scoreAfter: p.scoreAfter });
   }
   const ruleChanges: RuleChange[] = [];
   for (const r of v.ruleChanges) {
@@ -92,7 +122,7 @@ export function parseVideoScore(text: string): VideoScore {
       serviceOrders.push({ set: order.set, firstTeam: order.firstTeam, firstA: order.firstA, firstB: order.firstB });
     }
   }
-  return { initial, points, durationMs: v.durationMs, ruleChanges, serviceOrders };
+  return { matchInfo, matchFormat: v.matchFormat, initial, points, durationMs: v.durationMs, ruleChanges, serviceOrders };
 }
 
 // Seconds of extra display are a rendering choice, never reported as recorded match duration.

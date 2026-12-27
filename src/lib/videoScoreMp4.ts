@@ -1,5 +1,5 @@
 import {
-  ALL_FORMATS, BlobSource, BufferTarget, Conversion, EncodedPacket, EncodedVideoPacketSource,
+  ALL_FORMATS, BlobSource, BufferTarget, CanvasSource, Conversion, EncodedPacket, EncodedVideoPacketSource,
   Input, Mp4OutputFormat, Output, Quality, StreamTarget,
 } from 'mediabunny';
 import type { BoardStyle } from './boardColors';
@@ -200,5 +200,33 @@ export async function renderFinishedMp4(match: VideoScore, roster: Roster, label
   } finally {
     await file?.abort().catch(() => {});
     input.dispose();
+  }
+}
+
+/** A standalone insert for the editor. It never shifts the synced clip or its sound. */
+export async function renderRecapMp4(paint: (canvas: HTMLCanvasElement, seconds: number) => void,
+                                    signal: AbortSignal, onProgress: (progress: number) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1920;
+  canvas.height = 1080;
+  const target = new BufferTarget();
+  const output = new Output({ target, format: new Mp4OutputFormat({ fastStart: 'in-memory' }) });
+  const source = new CanvasSource(canvas, { codec: 'avc', bitrate: 8_000_000 });
+  output.addVideoTrack(source, { frameRate });
+  try {
+    await output.start();
+    const frames = 8 * frameRate;
+    for (let frame = 0; frame < frames; frame++) {
+      signal.throwIfAborted();
+      if (frame <= 2 * frameRate) paint(canvas, frame / frameRate);
+      await source.add(frame / frameRate, 1 / frameRate);
+      onProgress((frame + 1) / frames);
+    }
+    source.close();
+    await output.finalize();
+    return new Blob([target.buffer!], { type: 'video/mp4' });
+  } catch (error) {
+    if (output.state !== 'finalized' && output.state !== 'canceled') await output.cancel();
+    throw error;
   }
 }

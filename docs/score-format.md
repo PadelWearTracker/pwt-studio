@@ -15,7 +15,11 @@ The [synthetic example](../examples/video_score_v1.json) records three points ac
 | `points` | An array in recorded order. Each point has a unique nonempty string `id`, a millisecond offset `atMs`, a `winner` of `"A"` or `"B"`, and the board `scoreAfter`. Point times may repeat and must be nondecreasing. When duration is known, each point is at or before the end. |
 | `ruleChanges` | An array of entries with `atMs`, `afterPoints` (0 through the total number of points), and the new `pointRule`. Both counts are non-negative integers. |
 
-Optional `serviceOrders` entries identify a set (1–3, unique) and its `firstTeam` (A or B). Optional `firstA` and `firstB` identify that pair's first server (1 or 2). A1 is the recorder, A2 the partner, B1 the left opponent and B2 the right opponent. An omitted player or order is unknown. Names and flags are entered in Studio.
+Optional `serviceOrders` entries identify a set (1–3, unique) and its `firstTeam` (A or B). Optional `firstA` and `firstB` identify that pair's first server (1 or 2). A1 is the recorder, A2 the partner, B1 and B2 the two opponent rows. They use recorded left/right order unless a saved side change applies. Both actor and first server follow the same rows. An omitted player or order is unknown. Names and flags are entered in Studio.
+
+Optional `matchInfo` contains the booking `provider` (`PLAYTOMIC` or `PISTA`), local ISO `date` and `time`, and the saved `venue` (up to 500 UTF-16 code units). Omit unavailable fields. Studio keeps these details in the project summary, outside exported images and video.
+
+Points can also include `actor` (`A1`, `A2`, `B1` or `B2`) and `outcome` together. The actor belongs to the winning team for `WINNER`, and to the losing team for `UNFORCED`, `FORCED` or `ERROR` (an error of unknown type). Old points without both fields retain their team score. A missing annotation or unknown error type prevents an exact individual balance.
 
 Each board has a `sets` array with one to three pairs of game counts, the booleans `tieBreak` and `decidingPoint`, and `points`. Ordinary points are a pair of counts from 0 to 4, displayed as 0, 15, 30, 40 and AD. Tie-break points are a pair of numeric counts. A completed board may use `null` for points.
 

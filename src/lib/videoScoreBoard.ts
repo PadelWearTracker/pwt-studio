@@ -16,6 +16,16 @@ const logoImage = new DOMParser().parseFromString(brandLogo, 'image/svg+xml');
 const logo = new Path2D(logoImage.querySelector('path')!.getAttribute('d')!);
 const logoScale = logoHeight / logoImage.querySelector('svg')!.viewBox.baseVal.height;
 
+export function drawLogo(ctx: CanvasRenderingContext2D, x: number, y: number, height: number, ink: string) {
+  const scale = logoScale * height / logoHeight;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.fillStyle = ink;
+  ctx.fill(logo, 'evenodd');
+  ctx.restore();
+}
+
 function fitName(ctx: CanvasRenderingContext2D, name: string, width: number) {
   if (ctx.measureText(name).width <= width) return name;
   const available = width - ctx.measureText('…').width;
@@ -73,12 +83,7 @@ export function drawBoard(
     ctx.fillRect(pointsLeft, headerHeight + rowHeight, pointsWidth, 2);
   }
 
-  ctx.save();
-  ctx.translate(nameInset, headerY - logoHeight / 2);
-  ctx.scale(logoScale, logoScale);
-  ctx.fillStyle = ink;
-  ctx.fill(logo, 'evenodd');
-  ctx.restore();
+  drawLogo(ctx, nameInset, headerY - logoHeight / 2, logoHeight, ink);
 
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
